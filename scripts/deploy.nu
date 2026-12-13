@@ -29,8 +29,10 @@ def main [
     error make {msg: "dist/index.html missing — build first"}
   }
 
-  print "→ rsync dist/ → cyberproxy:/var/www/html/cyberstates/"
-  ^rsync -az --delete $"($root)/dist/" "cyberproxy:/var/www/html/cyberstates/"
+  # the ssh alias front-primary logs in as root and the docroot belongs to the sites' user
+  # cyber: the remote side runs as cyber, so a deploy never changes the owner of a file
+  print "→ rsync dist/ → front-primary:/var/www/html/cyberstates/"
+  ^rsync -az --delete --rsync-path "sudo -u cyber rsync" $"($root)/dist/" "front-primary:/var/www/html/cyberstates/"
 
   if $release {
     print "→ IndexNow (release cut)"
