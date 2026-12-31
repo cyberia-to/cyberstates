@@ -135,7 +135,9 @@ body {
 
 .map-zone {
     flex: 1 1 0;
-    min-width: 0;
+    /* the site nav keeps its width: a tight line moves the tools, never
+       slides them under it */
+    min-width: max-content;
     display: flex;
     justify-content: flex-end;
 }
@@ -188,10 +190,33 @@ body {
 }
 
 .region-pills {
+    /* the ratings are one line at every width: they tighten, then scroll,
+       and never push the table and the map down by a second row */
     display: flex;
     gap: 6px;
-    flex-wrap: wrap;
+    flex: 0 1 auto;
+    min-width: 0;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
     align-items: center;
+}
+
+.region-pills::-webkit-scrollbar {
+    display: none;
+}
+
+.region-pills .region-pill {
+    flex: 0 0 auto;
+    white-space: nowrap;
+}
+
+/* listing pages: class toggles and the color scale, in the free middle of
+   the top line */
+.view-tools {
+    display: flex;
+    align-items: center;
+    flex: 0 0 auto;
 }
 
 .state-count {
@@ -714,25 +739,25 @@ body {
     position: fixed;
     top: calc(var(--map-chrome-h, 112px) + 8px);
     left: 576px;
-    right: 0;
+    right: 12px;
+    bottom: 66px;
     z-index: 5;
     /* never interpolate top — variable updates must snap, not slide */
     transition: none !important;
 }
 
-/* the map is the hero: as large as viewport height and pane width allow,
-   box aspect = viewBox aspect (no internal letterbox), hugging the right */
+/* the map is the hero: as large as the pane allows and always whole — the
+   pane ends above the search dock and the viewBox holds every shore, so
+   nothing is cut by the table, the edge or the dock */
+.map-pane .world-map-container {
+    height: 100%;
+}
+
 .map-pane .world-map-container svg {
     display: block;
-    margin-left: auto;
-    aspect-ratio: 880 / 550;
-    /* grow from the LEFT edge (at the table): continents get big, the
-       empty gap + Antarctica sweep toward the right edge and disk bay */
-    width: calc(100vw - 582px);
-    height: auto;
-    max-width: none;
-    margin-top: -18px;
-    transform: translateX(0vw) translateY(5vh) scale(1.0815);
+    width: 100%;
+    height: 100%;
+    max-height: none;
 }
 
 .cyber-table.slim {
@@ -1536,8 +1561,9 @@ html.vt-active .world-map-container path {
     margin-left: 14px;
 }
 
-@media (max-width: 1360px) {
-    .class-filter {
+/* no map, no tools: an empty box would still take a cell of the phone grid */
+@media (max-width: 1100px) {
+    .view-tools {
         display: none;
     }
 }
@@ -1685,13 +1711,21 @@ html.vt-active .world-map-container path {
     }
 }
 
-/* below this the pills need the whole row — the bar yields */
+/* below this the top line has no room for the color scale — it yields */
 @media (max-width: 1360px) {
     .legend-zone {
         display: none;
     }
-    .class-filter {
-        display: none;
+    .region-pills .region-pill {
+        padding: 6px 6px;
+        letter-spacing: 0;
+    }
+}
+
+@media (min-width: 641px) and (max-width: 1200px) {
+    .region-pills .region-pill {
+        padding: 6px 4px;
+        font-size: 10px;
     }
 }
 
