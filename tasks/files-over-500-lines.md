@@ -8,16 +8,16 @@ serves: cyberstates.net
 lane: contained
 ---
 
-# two source files are far over the 500-line limit
+# three source files are far over the 500-line limit
 
 ## what is wrong
 
-`src/bin/prerender.rs` holds 1500 lines and `src/pages/home.rs` 950 (branch feat/four-georegions, 2026-12-31). Both were over before that work and grew in it; the review of cyberstates#4 named them.
+`src/data.rs` holds 1010 lines, `src/bin/prerender.rs` 1500 lines and `src/pages/home.rs` 950 (branch feat/four-georegions, 2026-12-31). All were over before that work and grew in it; the review of cyberstates#4 named them.
 
 ## how anyone sees it
 
-`wc -l src/bin/prerender.rs src/pages/home.rs`
+`wc -l src/data.rs src/bin/prerender.rs src/pages/home.rs`
 
 ## what closes it
 
-The redirect writer leaves `prerender.rs` and the map painting leaves `home.rs`, each as a change of its own with no change in what the site shows.
+The redirect writer leaves `prerender.rs` and the map painting leaves `home.rs`, and the visa and token tables leave `data.rs`, each as a change of its own with no change in what the site shows.
