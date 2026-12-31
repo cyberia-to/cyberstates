@@ -301,7 +301,8 @@ fn row_in_sight(row: &web_sys::Element) -> bool {
             .and_then(|d| d.query_selector(sel).ok().flatten())
             .map(|e| e.get_bounding_client_rect())
     };
-    let top = edge(".cyber-table thead").map_or(0.0, |r| r.bottom());
+    // the head cells are the sticky part, the thead scrolls away
+    let top = edge(".cyber-table thead th").map_or(0.0, |r| r.bottom());
     let bottom = edge(".search-dock").map_or(f64::MAX, |r| r.top());
     let r = row.get_bounding_client_rect();
     r.top() >= top && r.bottom() <= bottom
