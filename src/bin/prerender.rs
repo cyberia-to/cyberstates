@@ -577,11 +577,7 @@ fn write_indexnow_key(dist: &Path) {
 }
 
 fn is_corridor_eligible(s: &State) -> bool {
-    !is_aggregate(&s.t.code)
-        && !matches!(
-            s.t.region.as_str(),
-            "Oceans" | "Terra Nullius" | "Solar System"
-        )
+    !is_aggregate(&s.t.code) && is_terrestrial(&s.t.region)
 }
 
 fn aggregate_tokens(states: &[State]) -> Vec<TokenAgg> {
