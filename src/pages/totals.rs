@@ -100,11 +100,13 @@ fn world_and_regions(rows: &[Country]) -> (Bundle, Vec<Bundle>) {
     let mut map: BTreeMap<String, Bundle> = BTreeMap::new();
     for c in rows {
         world.add(c);
-        let e = map.entry(c.region.clone()).or_insert_with(|| Bundle {
-            name: c.region.clone(),
-            ..Default::default()
-        });
-        e.add(c);
+        for part in c.parts() {
+            let e = map.entry(part.region.clone()).or_insert_with(|| Bundle {
+                name: part.region.clone(),
+                ..Default::default()
+            });
+            e.add(&part);
+        }
     }
     let mut regions: Vec<Bundle> = REGIONS.iter().filter_map(|r| map.remove(*r)).collect();
     regions.extend(map.into_values());
@@ -211,6 +213,7 @@ pub fn TotalsPage() -> impl IntoView {
             <p class="totals-lede">
                 "Sum of terrestrial countries only — planets and the four georegion sums "
                 "excluded so nothing is counted twice. "
+                "A mainland state's islands count in Atlantis, with the capital of the people on them. "
                 "Citizen / land value and density are derived from regional stocks; "
                 "freedom / hospitality are population-weighted averages. "
                 {format!("{n_states} states on the tape.")}

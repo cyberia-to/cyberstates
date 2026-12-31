@@ -1,9 +1,13 @@
 //! The four georegions of Earth — the one place the division is written.
 //!
-//! Every state of Earth belongs, whole, to exactly one of them:
-//! the Americas, Eurasia, Africa, and Atlantis — the ocean with all its
-//! islands, Australia and Antarctica. The Suez canal parts Eurasia from
-//! Africa and is Atlantis itself.
+//! The ground decides. The Americas, Eurasia and Africa are the mainlands;
+//! Atlantis is the ocean with every island in it, Australia and Antarctica.
+//! The Suez canal parts Eurasia from Africa and is Atlantis itself.
+//!
+//! A state with ground on a mainland is at home there (`region` in
+//! states/*.toml) and holds a share in every other region it has ground in:
+//! Malaysia is Eurasia and holds Borneo's north in Atlantis. The shares are
+//! measured by scripts/georegion_shares.py into georegions/shares.toml.
 //!
 //! Shared by `build.rs`, the app and the prerender (`#[path]` include), so it
 //! depends on nothing but std.
@@ -82,8 +86,48 @@ pub struct Stocks {
     pub capital_prev_b: f64,
 }
 
-/// What a listing sums over: a georegion its member states, Earth all four.
-/// `rows` is (code, region, stocks) of every listing. None for a plain state.
+/// What a state holds outside its home region: the fraction of its land and
+/// of its people. Capital follows the people — money is held by them, and no
+/// source counts it by island.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Share {
+    pub region: String,
+    pub land: f64,
+    pub people: f64,
+}
+
+impl Stocks {
+    fn part(&self, land: f64, people: f64) -> Stocks {
+        Stocks {
+            population: (self.population as f64 * people).round() as u64,
+            land_area_km2: (self.land_area_km2 as f64 * land).round() as u64,
+            capital_b: self.capital_b * people,
+            capital_prev_b: self.capital_prev_b * people,
+        }
+    }
+}
+
+/// A state's stocks by region: home first, with what the shares leave to it,
+/// so the parts always add up to the state.
+pub fn split_stocks(home: &str, whole: Stocks, shares: &[Share]) -> Vec<(String, Stocks)> {
+    let mut rest = whole;
+    let mut away = Vec::new();
+    for s in shares {
+        let part = whole.part(s.land, s.people);
+        rest.population -= part.population;
+        rest.land_area_km2 -= part.land_area_km2;
+        rest.capital_b -= part.capital_b;
+        rest.capital_prev_b -= part.capital_prev_b;
+        away.push((s.region.clone(), part));
+    }
+    let mut out = vec![(home.to_string(), rest)];
+    out.extend(away);
+    out
+}
+
+/// What a listing sums over: a georegion the ground in it, Earth all four.
+/// `rows` is (code, region, stocks) of every part of every listing. None for a
+/// plain state.
 pub fn summed_stocks<'a>(
     code: &str,
     rows: impl Iterator<Item = (&'a str, &'a str, Stocks)>,
@@ -135,6 +179,33 @@ mod tests {
         assert_eq!(sum("EURA"), Some(s(10)));
         assert_eq!(sum(EARTH), Some(s(14)));
         assert_eq!(sum("JP"), None);
+    }
+
+    #[test]
+    fn the_parts_of_a_state_add_up_to_it() {
+        let whole = Stocks {
+            population: 33_938_221,
+            land_area_km2: 330_803,
+            capital_b: 602.0,
+            capital_prev_b: 600.0,
+        };
+        let share = Share {
+            region: "Atlantis".into(),
+            land: 0.6,
+            people: 0.21,
+        };
+        let parts = split_stocks("Eurasia", whole, &[share]);
+        assert_eq!(parts[0].0, "Eurasia");
+        assert_eq!(parts[1].1.land_area_km2, 198_482);
+        assert_eq!(
+            parts.iter().map(|p| p.1.population).sum::<u64>(),
+            whole.population
+        );
+        assert_eq!(
+            parts.iter().map(|p| p.1.land_area_km2).sum::<u64>(),
+            whole.land_area_km2
+        );
+        assert!((parts[0].1.capital_b + parts[1].1.capital_b - 602.0).abs() < 1e-9);
     }
 
     #[test]

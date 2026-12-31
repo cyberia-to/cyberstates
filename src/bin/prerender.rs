@@ -38,6 +38,8 @@ struct StateToml {
     slug: String,
     flag: String,
     region: String,
+    #[serde(skip)]
+    shares: Vec<Share>,
     // absent where it is a sum; build.rs refuses any other gap
     #[serde(default)]
     population: u64,
@@ -55,6 +57,31 @@ struct StateToml {
     oceans: String,
     #[serde(default)]
     visa_access: Vec<VisaAccess>,
+}
+
+#[derive(Deserialize)]
+struct SharesToml {
+    share: Vec<ShareToml>,
+}
+
+#[derive(Deserialize)]
+struct ShareToml {
+    code: String,
+    region: String,
+    land: f64,
+    people: f64,
+}
+
+impl StateToml {
+    fn parts(&self) -> Vec<(String, Stocks)> {
+        let whole = Stocks {
+            population: self.population,
+            land_area_km2: self.land_area_km2,
+            capital_b: self.money_supply_b_usd,
+            capital_prev_b: 0.0,
+        };
+        split_stocks(&self.region, whole, &self.shares)
+    }
 }
 
 #[derive(Clone)]
@@ -378,24 +405,38 @@ fn load_states(dir: &Path) -> Vec<StateToml> {
             Err(err) => eprintln!("warn: skip {:?}: {}", e.path(), err),
         }
     }
+    let text = fs::read_to_string("georegions/shares.toml").expect("georegions/shares.toml");
+    let file: SharesToml = toml::from_str(&text).expect("georegions/shares.toml");
+    for s in file.share {
+        let state = out
+            .iter_mut()
+            .find(|o| o.code == s.code)
+            .expect("a listed state");
+        state.shares.push(Share {
+            region: s.region,
+            land: s.land,
+            people: s.people,
+        });
+    }
     derive_sums(&mut out);
     out
 }
 
 /// The same sums as build.rs: a georegion is its states, Earth the four regions.
 fn derive_sums(states: &mut [StateToml]) {
+    let parts: Vec<(String, String, Stocks)> = states
+        .iter()
+        .flat_map(|o| {
+            let code = o.code.clone();
+            o.parts()
+                .into_iter()
+                .map(move |(r, s)| (code.clone(), r, s))
+        })
+        .collect();
     let sums: Vec<Option<Stocks>> = states
         .iter()
         .map(|s| {
-            let rows = states.iter().map(|o| {
-                let stocks = Stocks {
-                    population: o.population,
-                    land_area_km2: o.land_area_km2,
-                    capital_b: o.money_supply_b_usd,
-                    capital_prev_b: 0.0,
-                };
-                (o.code.as_str(), o.region.as_str(), stocks)
-            });
+            let rows = parts.iter().map(|(c, r, p)| (c.as_str(), r.as_str(), *p));
             summed_stocks(&s.code, rows)
         })
         .collect();
@@ -864,6 +905,45 @@ fn page_simple(title: &str, desc: &str, path: &str, body: &str, assets: &str) ->
     shell_page(title, desc, path, &ld, &body, assets)
 }
 
+/// Which georegions a state stands in, or what a georegion is made of.
+fn ground_html(s: &State, all: &[State]) -> String {
+    let item = |href: &str, name: &str, p: &Stocks| {
+        format!(
+            r#"<li><a href="/state/{}">{}</a> — ${:.3}B · {} people · {} km²</li>"#,
+            href,
+            esc(name),
+            p.capital_b,
+            p.population,
+            p.land_area_km2
+        )
+    };
+    if let Some(region) = region_of_aggregate(&s.t.code) {
+        let mut held: Vec<(&State, Stocks)> = all
+            .iter()
+            .filter(|o| !is_aggregate(&o.t.code))
+            .filter_map(|o| {
+                let part = o.t.parts().into_iter().find(|(r, _)| r == region);
+                part.map(|(_, p)| (o, p))
+            })
+            .collect();
+        held.sort_by(|a, b| b.1.capital_b.total_cmp(&a.1.capital_b));
+        let rows: String = held
+            .iter()
+            .map(|(o, p)| item(&o.t.slug, &o.t.name, p))
+            .collect();
+        return format!("<h2>States with ground in {region}</h2>\n<ul>{rows}</ul>");
+    }
+    if s.t.shares.is_empty() {
+        return String::new();
+    }
+    let rows: String =
+        s.t.parts()
+            .iter()
+            .map(|(region, p)| item(&region.to_lowercase(), region, p))
+            .collect();
+    format!("<h2>Ground by georegion</h2>\n<ul>{rows}</ul>")
+}
+
 fn page_state(s: &State, all: &[State], assets: &str) -> String {
     let path = format!("/state/{}", s.t.slug);
     let title = format!(
@@ -980,6 +1060,7 @@ fn page_state(s: &State, all: &[State], assets: &str) -> String {
 <tr><th>Travel freedom</th><td>{fs:.1} (√ eco×pop reach) · rank #{rf} · {vf} visa-free destinations</td></tr>
 <tr><th>Hospitality</th><td>{os:.1} · rank #{rh} · {vi} visa-free inbound</td></tr>
 </table>
+{ground}
 <h2>Related rankings</h2>
 <ul>
 <li><a href="/by/capital">All states by capital</a></li>
@@ -995,6 +1076,7 @@ fn page_state(s: &State, all: &[State], assets: &str) -> String {
 <p class="muted">Every ordered pair is listed under /from/{slug}/to/… · <a href="/sitemap.xml">Sitemap</a></p>
 "##,
         crumbs = trail_html,
+        ground = ground_html(s, all),
         flag = s.t.flag,
         region = esc(&s.t.region),
         code = esc(&s.t.code),

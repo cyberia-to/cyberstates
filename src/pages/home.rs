@@ -65,6 +65,19 @@ fn parse_path(path: &str) -> (String, SortField) {
     (region, field)
 }
 
+/// The rows of a region: what every state holds there, aggregates left out —
+/// they rank globally, never among their own members. "All" is the whole roll.
+fn rows_in(countries: &[Country], region: &str) -> Vec<Country> {
+    if region == "All" {
+        return countries.to_vec();
+    }
+    countries
+        .iter()
+        .filter(|c| !is_aggregate(&c.code))
+        .filter_map(|c| c.part_in(region))
+        .collect()
+}
+
 /// Two color spectra: planets scale among planets; continents+countries
 /// among themselves. Same ramp, independent domains — works for every
 /// rating (territory log no longer crushed by the Sun).
@@ -77,13 +90,12 @@ fn map_values(
     cut: Option<f64>,
     classes: (bool, bool, bool),
 ) -> std::collections::HashMap<String, f64> {
+    let listed = rows_in(countries, region);
     // (code, paint_value, rank_value, is_planet)
-    let mut items: Vec<(String, f64, f64, bool)> = countries
+    let mut items: Vec<(String, f64, f64, bool)> = listed
         .iter()
         .filter(|c| {
             c.class_visible(classes.0, classes.1, classes.2)
-                && (region == "All" || c.region == region)
-                && !(region != "All" && is_aggregate(&c.code))
                 && (query.is_empty()
                     || c.name.to_lowercase().contains(query)
                     || c.code.to_lowercase().contains(query)
@@ -203,15 +215,7 @@ fn map_values(
             values.insert(code.clone(), paint_v);
         }
     }
-    // Only the georegions are listed: they have no outline of their own, so
-    // every state wears the color of the region it belongs to.
-    if classes.1 && !classes.2 {
-        for c in countries.iter().filter(|c| !is_aggregate(&c.code)) {
-            if let Some(&v) = aggregate_of_region(&c.region).and_then(|a| values.get(a)) {
-                values.insert(c.code.clone(), v);
-            }
-        }
-    }
+    paint_ground(&mut values, countries, region, classes);
     values
 }
 
@@ -646,15 +650,11 @@ pub fn HomePage() -> impl IntoView {
 
     let countries_for_count = countries.clone();
     let filtered_sorted = move || {
-        let mut list = countries.clone();
         let (region, field) = state.get();
+        let mut list = rows_in(&countries, &region);
         let (query, filters) = parse_query(&search.get().to_lowercase());
 
         list.retain(|c| class_on(c));
-        if region != "All" {
-            // aggregates rank globally, never among their own members
-            list.retain(|c| c.region == region && !is_aggregate(&c.code));
-        }
         if !query.is_empty() {
             list.retain(|c| {
                 c.name.to_lowercase().contains(&query)
@@ -731,6 +731,22 @@ pub fn HomePage() -> impl IntoView {
                         }).collect_view()}
                     </div>
                 </div>
+                <div class="view-tools">
+                    <div class="class-filter">
+                        {[
+                            ("\u{1FA90}", "planets", show_planets),
+                            ("\u{1F30D}", "georegions", show_continents),
+                            ("\u{1F1FA}\u{1F1F3}", "countries", show_countries),
+                        ].map(|(icon, name, sig)| view! {
+                            <button
+                                class=move || if sig.get() { "class-toggle on" } else { "class-toggle" }
+                                title=name
+                                on:click=move |_| sig.update(|v| *v = !*v)
+                            >{icon}</button>
+                        })}
+                    </div>
+                    <RatingLegend field=sort_field cut=color_cut />
+                </div>
                 <SiteNav active="STATES" />
             </div>
 
@@ -757,20 +773,6 @@ pub fn HomePage() -> impl IntoView {
                         }
                     }).collect_view()}
                 </div>
-                <div class="class-filter">
-                    {[
-                        ("\u{1FA90}", "planets", show_planets),
-                        ("\u{1F30D}", "georegions", show_continents),
-                        ("\u{1F1FA}\u{1F1F3}", "countries", show_countries),
-                    ].map(|(icon, name, sig)| view! {
-                        <button
-                            class=move || if sig.get() { "class-toggle on" } else { "class-toggle" }
-                            title=name
-                            on:click=move |_| sig.update(|v| *v = !*v)
-                        >{icon}</button>
-                    })}
-                </div>
-                <RatingLegend field=sort_field cut=color_cut />
             </div>
 
             </div>
@@ -836,10 +838,8 @@ pub fn HomePage() -> impl IntoView {
                     {move || {
                         let region = state.get().0;
                         let (query, filters) = parse_query(&search.get().to_lowercase());
-                        let count = countries_for_count.iter().filter(|c| {
+                        let count = rows_in(&countries_for_count, &region).iter().filter(|c| {
                             class_on(c)
-                            && (region == "All" || c.region == region)
-                            && !(region != "All" && is_aggregate(&c.code))
                             && (query.is_empty() || c.name.to_lowercase().contains(&query) || c.code.to_lowercase().contains(&query))
                             && filters.iter().all(|f| passes(c, f))
                         }).count();

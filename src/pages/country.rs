@@ -7,6 +7,46 @@ use crate::numeraires::{fmt_cap, fmt_value, price_parts, Numeraire};
 use leptos::prelude::*;
 use wasm_bindgen::JsCast;
 
+fn region_color(region: &str) -> &'static str {
+    match region {
+        "Africa" => "var(--cyber-yellow)",
+        "Eurasia" => "var(--cyber-purple)",
+        "Americas" => "var(--cyber-cyan)",
+        "Atlantis" => "var(--cyber-blue)",
+        "Solar System" => "var(--cyber-red)",
+        _ => "#666",
+    }
+}
+
+/// States of a georegion, richest first, each with what it holds there and
+/// its part of the region's capital.
+#[component]
+fn MemberGrid(title: String, members: Vec<Country>, region_cap: f64) -> impl IntoView {
+    let numeraire = use_context::<RwSignal<Numeraire>>().expect("numeraire context");
+    view! {
+        <div style="margin-top: 32px;">
+            <div class="section-label">{title}</div>
+            <div class="pending-grid">
+                {members.into_iter().map(|m| {
+                    let pct = if region_cap > 0.0 { m.money_supply_b_usd / region_cap * 100.0 } else { 0.0 };
+                    let cap = m.money_supply_b_usd;
+                    let held = move || {
+                        let cap = fmt_cap(cap, numeraire.get());
+                        if pct >= 0.1 { format!("{cap} · {pct:.1}%") } else { cap }
+                    };
+                    view! {
+                        <a href=m.path() class="region-pill pending-pill">
+                            <span style="margin-right: 6px;">{m.flag.clone()}</span>
+                            {m.name.clone()}
+                            <span style="color: #555; margin-left: 6px; font-size: 11px;">{held}</span>
+                        </a>
+                    }
+                }).collect_view()}
+            </div>
+        </div>
+    }
+}
+
 #[component]
 pub fn CountryPage() -> impl IntoView {
     let numeraire = use_context::<RwSignal<Numeraire>>().expect("numeraire context");
@@ -58,14 +98,7 @@ pub fn CountryPage() -> impl IntoView {
                     let freedom_color = sc(idx.freedom);
                     let openness_color = sc(idx.openness);
 
-                    let region_color = match c.region.as_str() {
-                        "Africa" => "var(--cyber-yellow)",
-                        "Eurasia" => "var(--cyber-purple)",
-                        "Americas" => "var(--cyber-cyan)",
-                        "Atlantis" => "var(--cyber-blue)",
-                        "Solar System" => "var(--cyber-red)",
-                        _ => "#666",
-                    };
+                    let home_color = region_color(&c.region);
 
                     let flag = c.flag.clone();
                     let name = c.name.clone();
@@ -93,14 +126,21 @@ pub fn CountryPage() -> impl IntoView {
                     // so the page shows what the sum is made of
                     let mut members: Vec<Country> = if is_aggregate(&c.code) {
                         all_states.iter()
-                            .filter(|o| o.region == c.region && !is_aggregate(&o.code))
-                            .cloned()
+                            .filter(|o| !is_aggregate(&o.code))
+                            .filter_map(|o| o.part_in(&c.region))
                             .collect()
                     } else {
                         Vec::new()
                     };
                     members.sort_by(|a, b| b.money_supply_b_usd.partial_cmp(&a.money_supply_b_usd).unwrap_or(std::cmp::Ordering::Equal));
                     let member_count = members.len();
+                    // whole states first, then the mainland states with a share
+                    let (at_home, holders): (Vec<Country>, Vec<Country>) = members
+                        .into_iter()
+                        .partition(|m| all_states.iter().any(|o| o.code == m.code && o.region == m.region));
+                    let region_cap = c.money_supply_b_usd;
+                    // a state on several grounds shows what it holds on each
+                    let grounds = if c.shares.is_empty() { Vec::new() } else { c.parts() };
                     let rank_of = |f: SortField| -> (String, &'static str, &'static str) {
                         let mine = c.metric(f);
                         let rank = all_states.iter().filter(|o| o.metric(f) > mine).count() + 1;
@@ -154,7 +194,7 @@ pub fn CountryPage() -> impl IntoView {
                                             </h1>
                                             <div style="display: flex; gap: 12px; align-items: center; margin-top: 10px;">
                                                 <span style="font-size: 13px; color: #555; letter-spacing: 3px;">{code_str}</span>
-                                                <span style:color=region_color style="font-size: 11px; padding: 3px 10px; border-radius: 2px; border: 1px solid; letter-spacing: 1px;">{region}</span>
+                                                <span style:color=home_color style="font-size: 11px; padding: 3px 10px; border-radius: 2px; border: 1px solid; letter-spacing: 1px;">{region}</span>
                                             </div>
                                         </div>
                                     </div>
@@ -259,27 +299,49 @@ pub fn CountryPage() -> impl IntoView {
                                 </div>
                             </div>
 
-                            // A georegion is the sum of its states —
-                            // show the states, richest first, each a link
-                            {(member_count > 0).then(|| view! {
-                                <div style="margin-top: 32px;">
-                                    <div class="section-label">
-                                        {format!("{} MEMBER STATES", member_count)}
-                                    </div>
-                                    <div class="pending-grid">
-                                        {members.into_iter().map(|m| {
-                                            let href = m.path();
-                                            let cap = m.cap_fmt();
-                                            view! {
-                                                <a href=href class="region-pill pending-pill">
-                                                    <span style="margin-right: 6px;">{m.flag.clone()}</span>
-                                                    {m.name.clone()}
-                                                    <span style="color: #555; margin-left: 6px; font-size: 11px;">{cap}</span>
-                                                </a>
-                                            }
-                                        }).collect_view()}
-                                    </div>
+                            // the ground of a state that stands in several regions
+                            {(!grounds.is_empty()).then(|| view! {
+                                <div class="section-label" style="margin-top: 20px;">"GROUND"</div>
+                                <div class="stat-grid">
+                                    {grounds.into_iter().map(|g| {
+                                        let cap = g.money_supply_b_usd;
+                                        let href = aggregate_of_region(&g.region)
+                                            .and_then(slug_for_code)
+                                            .map(|s| format!("/state/{}", s))
+                                            .unwrap_or_default();
+                                        let color = region_color(&g.region);
+                                        view! {
+                                            <div class="stat-card">
+                                                <div class="stat-label">
+                                                    <a href=href style:color=color style="text-decoration: none;">{g.region.to_uppercase()}</a>
+                                                </div>
+                                                <div class="stat-value" style="color: var(--cyber-yellow);">
+                                                    {move || value_or_notyet(fmt_cap(cap, numeraire.get()))}
+                                                </div>
+                                                <div style="font-size: 12px; color: #666; margin-top: 4px;">
+                                                    {format!("{} people · {}", g.population_fmt(), g.land_area_fmt())}
+                                                </div>
+                                            </div>
+                                        }
+                                    }).collect_view()}
                                 </div>
+                            })}
+
+                            // A georegion is the ground in it: the states at home
+                            // there, then the mainland states that hold a share
+                            {(member_count > 0).then(|| view! {
+                                <MemberGrid
+                                    title=format!("{} MEMBER STATES", at_home.len())
+                                    members=at_home
+                                    region_cap=region_cap
+                                />
+                                {(!holders.is_empty()).then(|| view! {
+                                    <MemberGrid
+                                        title=format!("{} STATES HOLD A SHARE", holders.len())
+                                        members=holders
+                                        region_cap=region_cap
+                                    />
+                                })}
                             })}
 
                             // Visa sections side by side (single states only)

@@ -280,8 +280,9 @@ time. *Their limit:* a snapshot, like everything here — the table is
 baked at build time, not a live feed.
 
 **Georegions** — the capital, population and territory of a region are
-the sums of its member states, recomputed at every build; Appendix C
-draws the regions. *Their limit:* a state is quoted whole.
+the sums of the ground states hold in it, recomputed at every build;
+Appendix C draws the regions. *Their limit:* capital is divided between
+the regions of a state by its people, as if every resident held the same.
 
 The weights of Appendix A carry the one limit that is not a measurement
 problem: they are judgment. Shifting them reshuffles the middle of every
@@ -289,8 +290,7 @@ freedom table, never the extremes.
 
 ## Appendix C — the four georegions
 
-The planet divides into four grounds, and every state of
-[Earth](/state/earth) stands on exactly one:
+The planet of [Earth](/state/earth) divides into four grounds:
 
 - [Americas](/state/americas) — the mainland from the Arctic coast to
   the Magellan strait.
@@ -304,15 +304,20 @@ The planet divides into four grounds, and every state of
 The Suez canal parts Eurasia from Africa, and the canal itself is ocean:
 it belongs to Atlantis.
 
-A state is quoted whole, in one region. [Britain](/state/united-kingdom),
-[Japan](/state/japan), [Indonesia](/state/indonesia) and
-[Cuba](/state/cuba) are therefore Atlantis, while Sicily counts with
-[Italy](/state/italy), Hawaii with [the USA](/state/united-states) and
-Sinai with [Egypt](/state/egypt). Five states stand on both mainland and
-islands and are placed by judgment: [Denmark](/state/denmark),
-[Malaysia](/state/malaysia) and
-[Equatorial Guinea](/state/equatorial-guinea) with their mainland,
-[Hong Kong](/state/hong-kong) and [Macau](/state/macau) with Atlantis.
+The ground decides, not the flag. A state with ground on a mainland is at
+home there, and its islands are its share in Atlantis:
+[Italy](/state/italy) is Eurasia and holds Sicily and Sardinia in
+Atlantis, [the USA](/state/united-states) holds Hawaii and Long Island,
+[Malaysia](/state/malaysia) the north of Borneo, [China](/state/china)
+Hainan. [Egypt](/state/egypt) is Africa and holds Sinai in Eurasia. A
+state of islands alone — [Britain](/state/united-kingdom),
+[Japan](/state/japan), [Cuba](/state/cuba) — is Atlantis whole.
+
+A share is measured, not judged: the land on each side of the coastline
+(Natural Earth, 1:10m) and the people who live there (Kontur Population,
+3 km hexagons, CC BY 4.0). An island is ground that coastline draws apart
+from the mainland, so Montreal and Manhattan are islands, and an island
+in a lake is not.
 
 Territory counts land. The water of Atlantis, some 360M km², is in the
 area of [Earth](/state/earth) and in no region's territory.

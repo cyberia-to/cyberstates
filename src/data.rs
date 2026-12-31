@@ -18,7 +18,10 @@ pub struct Country {
     /// Canonical URL segment: /state/{slug}, /from/{slug}/to/{slug}
     pub slug: String,
     pub flag: String,
+    /// Home: the mainland the state stands on, or Atlantis.
     pub region: String,
+    /// Its ground in other regions — an island is a share in Atlantis.
+    pub shares: Vec<Share>,
     pub population: u64,
     pub land_area_km2: u64,
     pub currency_code: String,
@@ -38,6 +41,46 @@ impl Country {
     /// Canonical path for this state page.
     pub fn path(&self) -> String {
         format!("/state/{}", self.slug)
+    }
+
+    /// The state cut by the ground it stands on, home first. Every part is
+    /// the same state with the stocks it has in that region, so any rating,
+    /// sum or row works on a part as it does on the whole.
+    pub fn parts(&self) -> Vec<Country> {
+        let whole = Stocks {
+            population: self.population,
+            land_area_km2: self.land_area_km2,
+            capital_b: self.money_supply_b_usd,
+            capital_prev_b: self.money_supply_b_usd_prev,
+        };
+        split_stocks(&self.region, whole, &self.shares)
+            .into_iter()
+            .map(|(region, s)| Country {
+                region,
+                population: s.population,
+                land_area_km2: s.land_area_km2,
+                money_supply_b_usd: s.capital_b,
+                money_supply_b_usd_prev: s.capital_prev_b,
+                ..self.clone()
+            })
+            .collect()
+    }
+
+    /// What the state holds in one region; None where it has no ground.
+    pub fn part_in(&self, region: &str) -> Option<Country> {
+        self.parts().into_iter().find(|p| p.region == region)
+    }
+
+    /// Outlines of the state on the map: (path id, region). `MY` is the
+    /// ground at home, `MY-ATLA` its ground in Atlantis.
+    pub fn ground(&self) -> Vec<(String, String)> {
+        let mut out = vec![(self.code.clone(), self.region.clone())];
+        for s in &self.shares {
+            if let Some(a) = aggregate_of_region(&s.region) {
+                out.push((format!("{}-{}", self.code, a), s.region.clone()));
+            }
+        }
+        out
     }
 }
 
@@ -624,22 +667,27 @@ pub enum ListingClass {
     Country,
 }
 
-/// Codes of the member states of a georegion listing.
-pub fn member_codes(aggregate: &str) -> Vec<String> {
-    let Some(region) = region_of_aggregate(aggregate) else {
-        return Vec::new();
-    };
+/// Path ids of the map that belong to a listing: every piece of ground in a
+/// georegion, or every piece of one state wherever it lies.
+pub fn ground_of(code: &str) -> Vec<String> {
+    let region = region_of_aggregate(code);
     load_countries()
-        .into_iter()
-        .filter(|c| c.region == region && !is_aggregate(&c.code))
-        .map(|c| c.code)
+        .iter()
+        .filter(|c| !is_aggregate(&c.code) && (region.is_some() || c.code == code))
+        .flat_map(|c| c.ground())
+        .filter(|(_, r)| region.is_none_or(|name| r == name))
+        .map(|(id, _)| id)
         .collect()
 }
 
-/// The georegion listing a state belongs to — None off Earth.
-pub fn aggregate_of_state(code: &str) -> Option<&'static str> {
-    static CACHE: OnceLock<HashMap<String, &'static str>> = OnceLock::new();
-    CACHE
+/// (state code, code of the georegion the ground lies in) of a map path id.
+pub fn ground_owner(id: &str) -> (String, Option<&'static str>) {
+    static HOME: OnceLock<HashMap<String, &'static str>> = OnceLock::new();
+    if let Some((state, region)) = id.split_once('-') {
+        let region = GEOREGIONS.iter().map(|(c, _)| *c).find(|c| *c == region);
+        return (state.to_string(), region);
+    }
+    let home = HOME
         .get_or_init(|| {
             load_countries()
                 .into_iter()
@@ -647,8 +695,39 @@ pub fn aggregate_of_state(code: &str) -> Option<&'static str> {
                 .filter_map(|c| aggregate_of_region(&c.region).map(|a| (c.code, a)))
                 .collect()
         })
-        .get(code)
-        .copied()
+        .get(id)
+        .copied();
+    (id.to_string(), home)
+}
+
+/// Carry the paint of the listed rows onto the ground. A state's pieces wear
+/// the state; when only the georegions are listed every piece wears the region
+/// it lies in; inside one region only the ground in it is lit.
+pub fn paint_ground(
+    values: &mut HashMap<String, f64>,
+    countries: &[Country],
+    region: &str,
+    classes: (bool, bool, bool),
+) {
+    let by_region = region == "All" && classes.1 && !classes.2;
+    for c in countries {
+        if !is_terrestrial(&c.region) || is_aggregate(&c.code) {
+            continue;
+        }
+        let own = values.remove(&c.code);
+        for (id, lies_in) in c.ground() {
+            let v = if by_region {
+                aggregate_of_region(&lies_in).and_then(|a| values.get(a).copied())
+            } else if region == "All" || lies_in == region {
+                own
+            } else {
+                None
+            };
+            if let Some(v) = v {
+                values.insert(id, v);
+            }
+        }
+    }
 }
 
 impl Country {

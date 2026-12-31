@@ -240,10 +240,8 @@ pub fn set_hover_sync(code: &str, scroll_row: bool) {
     };
 
     // map path(s) — id is ISO code
-    // a georegion lights up all its member states
-    let mut ground = crate::data::member_codes(code);
-    ground.push(code.to_string());
-    for id in &ground {
+    // a georegion lights up all the ground in it, a state all of its pieces
+    for id in &crate::data::ground_of(code) {
         if let Ok(Some(path)) = doc.query_selector(&format!("svg.world-map path[id=\"{}\"]", id)) {
             let _ = path.class_list().add_1("map-sync-hover");
         }
@@ -290,7 +288,8 @@ pub fn set_hover_sync(code: &str, scroll_row: bool) {
 
 /// What a piece of ground answers for right now: the state itself, or its
 /// georegion when the table lists the region and not the state.
-fn listed_code(state: &str) -> String {
+fn listed_code(path_id: &str) -> String {
+    let (state, region) = crate::data::ground_owner(path_id);
     let has_row = |code: &str| {
         web_sys::window()
             .and_then(|w| w.document())
@@ -301,9 +300,9 @@ fn listed_code(state: &str) -> String {
             })
             .is_some()
     };
-    match crate::data::aggregate_of_state(state) {
-        Some(region) if !has_row(state) && has_row(region) => region.to_string(),
-        _ => state.to_string(),
+    match region {
+        Some(region) if !has_row(&state) && has_row(region) => region.to_string(),
+        _ => state,
     }
 }
 
@@ -324,23 +323,16 @@ pub fn setup_click_handlers() {
             }
             let _ = el.set_attribute("data-nav", "1");
             if let Some(id) = el.get_attribute("id") {
-                // SVG path ids are ISO codes; navigate to the name slug.
-                let href = crate::data::slug_for_code(&id)
-                    .map(|s| format!("/state/{}", s))
-                    .unwrap_or_else(|| format!("/state/{}", id.to_lowercase()));
+                // a path is a piece of ground (`MY`, `MY-ATLA`): it opens what
+                // the table lists for it, the state or the georegion
                 let code = id.clone();
-                let code_click = id.clone();
-                let click =
-                    Closure::wrap(Box::new(move |_: web_sys::MouseEvent| {
-                        match listed_code(&code_click) {
-                            c if c == code_click => navigate_client(&href),
-                            region => {
-                                let slug = crate::data::slug_for_code(&region).unwrap_or_default();
-                                navigate_client(&format!("/state/{}", slug));
-                            }
-                        }
-                    })
-                        as Box<dyn FnMut(web_sys::MouseEvent)>);
+                let click = Closure::wrap(Box::new(move |_: web_sys::MouseEvent| {
+                    let listed = listed_code(&id);
+                    let slug = crate::data::slug_for_code(&listed)
+                        .unwrap_or_else(|| listed.to_lowercase());
+                    navigate_client(&format!("/state/{}", slug));
+                })
+                    as Box<dyn FnMut(web_sys::MouseEvent)>);
                 let enter = Closure::wrap(Box::new(move |_: web_sys::MouseEvent| {
                     set_hover_sync(&listed_code(&code), true);
                 })
