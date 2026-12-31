@@ -33,6 +33,9 @@ use std::fs;
 use std::path::PathBuf;
 use std::time::Duration;
 
+#[path = "../georegions.rs"]
+mod georegions;
+
 const MIN_YEAR: i32 = 2018;
 const WB_URL: &str = "https://api.worldbank.org/v2/country/all/indicator/FM.LBL.BMNY.CN?format=json&mrnev=1&per_page=400";
 const FRED_URL: &str = "https://fred.stlouisfed.org/graph/fredgraph.csv?id=M2SL";
@@ -403,6 +406,9 @@ fn main() {
     for path in &paths {
         let content = fs::read_to_string(path).unwrap_or_else(|e| panic!("read {path:?}: {e}"));
         let code = unquote(field(&content, "code"));
+        if georegions::is_aggregate(&code) || code == georegions::EARTH {
+            continue; // a sum of its members, computed by build.rs
+        }
         let cur = unquote(field(&content, "currency_code"));
         let old_cap: f64 = field(&content, "money_supply_b_usd")
             .parse()

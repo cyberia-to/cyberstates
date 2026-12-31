@@ -7,8 +7,8 @@ use crate::numeraires::{fmt_cap, fmt_value, Numeraire};
 use leptos::prelude::*;
 use std::collections::BTreeMap;
 
-/// Terrestrial country-class rows only — no planets, no continent
-/// aggregates (those would double-count).
+/// Terrestrial country-class rows only — no planets, no georegion
+/// sums (those would double-count).
 fn country_rows() -> Vec<Country> {
     load_countries()
         .into_iter()
@@ -209,7 +209,7 @@ pub fn TotalsPage() -> impl IntoView {
             </div>
 
             <p class="totals-lede">
-                "Sum of terrestrial countries only — planets and continent aggregates "
+                "Sum of terrestrial countries only — planets and the four georegion sums "
                 "excluded so nothing is counted twice. "
                 "Citizen / land value and density are derived from regional stocks; "
                 "freedom / hospitality are population-weighted averages. "

@@ -16,8 +16,11 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
+#[path = "../georegions.rs"]
+mod georegions;
+use georegions::*;
+
 const BASE: &str = "https://cyberstates.net";
-const AGGREGATES: &[&str] = &["OCNA", "AFRI", "EURA", "AMER"];
 
 #[derive(Debug, Clone, Deserialize)]
 struct VisaAccess {
@@ -35,10 +38,14 @@ struct StateToml {
     slug: String,
     flag: String,
     region: String,
+    // absent where it is a sum; build.rs refuses any other gap
+    #[serde(default)]
     population: u64,
+    #[serde(default)]
     land_area_km2: u64,
     currency_code: String,
     currency_name: String,
+    #[serde(default)]
     money_supply_b_usd: f64,
     #[serde(default)]
     token_price_usd: f64,
@@ -283,20 +290,16 @@ fn access_type_weight(t: &str) -> f64 {
     }
 }
 
-fn is_terrestrial(region: &str) -> bool {
-    !matches!(region, "Oceans" | "Terra Nullius" | "Solar System")
-}
-
 /// Same freedom/openness construction as src/data.rs index_cache.
 fn compute_indexes(raw: &[StateToml]) -> HashMap<String, (f64, f64)> {
     let total_cap: f64 = raw
         .iter()
-        .filter(|c| is_terrestrial(&c.region) && !AGGREGATES.contains(&c.code.as_str()))
+        .filter(|c| is_terrestrial(&c.region) && !is_aggregate(&c.code))
         .map(|c| c.money_supply_b_usd)
         .sum();
     let total_pop: f64 = raw
         .iter()
-        .filter(|c| is_terrestrial(&c.region) && !AGGREGATES.contains(&c.code.as_str()))
+        .filter(|c| is_terrestrial(&c.region) && !is_aggregate(&c.code))
         .map(|c| c.population as f64)
         .sum();
 
@@ -375,7 +378,36 @@ fn load_states(dir: &Path) -> Vec<StateToml> {
             Err(err) => eprintln!("warn: skip {:?}: {}", e.path(), err),
         }
     }
+    derive_sums(&mut out);
     out
+}
+
+/// The same sums as build.rs: a georegion is its states, Earth the four regions.
+fn derive_sums(states: &mut [StateToml]) {
+    let sums: Vec<Option<Stocks>> = states
+        .iter()
+        .map(|s| {
+            let rows = states.iter().map(|o| {
+                let stocks = Stocks {
+                    population: o.population,
+                    land_area_km2: o.land_area_km2,
+                    capital_b: o.money_supply_b_usd,
+                    capital_prev_b: 0.0,
+                };
+                (o.code.as_str(), o.region.as_str(), stocks)
+            });
+            summed_stocks(&s.code, rows)
+        })
+        .collect();
+    for (s, sum) in states.iter_mut().zip(sums) {
+        if let Some(sum) = sum {
+            s.population = sum.population;
+            s.money_supply_b_usd = sum.capital_b;
+            if s.land_area_km2 == 0 {
+                s.land_area_km2 = sum.land_area_km2;
+            }
+        }
+    }
 }
 
 fn rank_states(raw: Vec<StateToml>) -> Vec<State> {
@@ -470,6 +502,27 @@ fn write_code_redirects(dist: &Path, states: &[State]) {
             slug = s.t.slug
         ));
     }
+    for (old, new) in OLD_STATE_SLUGS {
+        for page in ["state", "country"] {
+            lines.push(format!(
+                "location = /{page}/{old} {{ return 301 /state/{new}; }}"
+            ));
+            lines.push(format!(
+                "location = /{page}/{old}/ {{ return 301 /state/{new}; }}"
+            ));
+        }
+    }
+    for (old, new) in OLD_TOKENS {
+        lines.push(format!(
+            "location = /token/{old} {{ return 301 /token/{new}; }}"
+        ));
+        lines.push(format!(
+            "location = /token/{old}/ {{ return 301 /token/{new}; }}"
+        ));
+    }
+    for (old, new) in OLD_REGION_SLUGS {
+        lines.push(format!("rewrite ^/in/{old}(/.*)?$ /in/{new}$1 permanent;"));
+    }
     lines.push("location = /methodology { return 301 /doctrine; }".into());
     lines.push("location = /methodology/ { return 301 /doctrine; }".into());
     fs::write(dist.join("nginx-redirects.conf"), lines.join("\n") + "\n").unwrap();
@@ -483,7 +536,7 @@ fn write_indexnow_key(dist: &Path) {
 }
 
 fn is_corridor_eligible(s: &State) -> bool {
-    !AGGREGATES.contains(&s.t.code.as_str())
+    !is_aggregate(&s.t.code)
         && !matches!(
             s.t.region.as_str(),
             "Oceans" | "Terra Nullius" | "Solar System"

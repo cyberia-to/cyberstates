@@ -1,3 +1,4 @@
+pub use crate::georegions::*;
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::sync::OnceLock;
@@ -43,7 +44,8 @@ impl Country {
 /// Resolve a path segment: prefer slug match, fall back to ISO/code (legacy URLs).
 pub fn find_country(param: &str) -> Option<Country> {
     let countries = load_countries();
-    let key = param.to_lowercase();
+    let lower = param.to_lowercase();
+    let key = renamed(OLD_STATE_SLUGS, &lower);
     countries
         .iter()
         .find(|c| c.slug == key)
@@ -612,9 +614,9 @@ pub fn format_area(v: u64) -> String {
     compact_count(v as f64)
 }
 
-/// Listing class for the header toggles. Most rows are exactly one class;
-/// Antarctica is dual — both continent and country — so either toggle
-/// keeps it on the board.
+/// Listing class for the header toggles. Every row is exactly one class.
+/// `Continent` is a georegion: the filter keeps its old key so saved
+/// settings and shared links still work.
 #[derive(Clone, Copy, PartialEq)]
 pub enum ListingClass {
     Planet,
@@ -622,43 +624,44 @@ pub enum ListingClass {
     Country,
 }
 
-/// The macro-region aggregates: one listing per continent-scale sum.
-/// Antarctica (AQ) is continent-class too, but a single body, not a sum
-/// of member states — and it is also a country (dual membership).
-pub const AGGREGATES: &[&str] = &["OCNA", "AFRI", "EURA", "AMER"];
-
-/// Which market-regions an aggregate sums over. Eurasia is one ground:
-/// Europe, Asia and the Middle East share the landmass, so they share
-/// the listing.
-pub fn aggregate_regions(code: &str) -> &'static [&'static str] {
-    match code {
-        "OCNA" => &["Oceania"],
-        "AFRI" => &["Africa"],
-        "EURA" => &["Asia", "Europe", "Eurasia", "Middle East"],
-        "AMER" => &["North America", "Latin America"],
-        _ => &[],
-    }
+/// Codes of the member states of a georegion listing.
+pub fn member_codes(aggregate: &str) -> Vec<String> {
+    let Some(region) = region_of_aggregate(aggregate) else {
+        return Vec::new();
+    };
+    load_countries()
+        .into_iter()
+        .filter(|c| c.region == region && !is_aggregate(&c.code))
+        .map(|c| c.code)
+        .collect()
 }
 
-pub fn is_aggregate(code: &str) -> bool {
-    AGGREGATES.contains(&code)
+/// The georegion listing a state belongs to — None off Earth.
+pub fn aggregate_of_state(code: &str) -> Option<&'static str> {
+    static CACHE: OnceLock<HashMap<String, &'static str>> = OnceLock::new();
+    CACHE
+        .get_or_init(|| {
+            load_countries()
+                .into_iter()
+                .filter(|c| !is_aggregate(&c.code))
+                .filter_map(|c| aggregate_of_region(&c.region).map(|a| (c.code, a)))
+                .collect()
+        })
+        .get(code)
+        .copied()
 }
 
 impl Country {
-    /// True if this row belongs to the given listing class. Antarctica
-    /// belongs to both Continent and Country; everything else is exclusive.
+    /// True if this row belongs to the given listing class.
     pub fn belongs_to(&self, class: ListingClass) -> bool {
         match class {
             ListingClass::Planet => self.region == "Solar System",
-            ListingClass::Continent => self.code == "AQ" || is_aggregate(&self.code),
-            // countries + Antarctica; not planets, not macro-aggregates
+            ListingClass::Continent => is_aggregate(&self.code),
             ListingClass::Country => self.region != "Solar System" && !is_aggregate(&self.code),
         }
     }
 
     /// Visible under the header toggles if it matches *any* enabled class.
-    /// AQ shows when countries are on, when continents are on, or both —
-    /// never duplicated (one row either way).
     pub fn class_visible(&self, planets: bool, continents: bool, countries: bool) -> bool {
         (planets && self.belongs_to(ListingClass::Planet))
             || (continents && self.belongs_to(ListingClass::Continent))
@@ -666,8 +669,6 @@ impl Country {
     }
 
     /// Primary class for single-band callers (map planet spectrum, etc.).
-    /// Dual-class Antarctica prefers Country — it ranks with the terrestrial
-    /// roll; continent toggle still catches it via `belongs_to`.
     pub fn class(&self) -> ListingClass {
         if self.belongs_to(ListingClass::Planet) {
             ListingClass::Planet
@@ -753,26 +754,14 @@ pub fn token_class_visible(
     })
 }
 
-/// Terrestrial = carries real population and capital; the visa index
-/// denominators sum over these only, so celestial and oceanic listings
-/// never dilute the scores.
-pub fn is_terrestrial(region: &str) -> bool {
-    !matches!(region, "Oceans" | "Terra Nullius" | "Solar System")
-}
-
+/// Filter chips and totals order: the four georegions, then the rest of the system.
 pub const REGIONS: &[&str] = &[
     "All",
-    "Africa",
-    "Asia",
-    "Europe",
+    "Americas",
     "Eurasia",
-    "Latin America",
-    "Middle East",
-    "North America",
-    "Oceania",
-    "Antarctica",
-    "Terra Nullius",
-    "Solar System",
+    "Africa",
+    "Atlantis",
+    SOLAR_SYSTEM,
 ];
 
 #[derive(Clone, Copy, PartialEq)]

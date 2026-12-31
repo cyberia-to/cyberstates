@@ -240,8 +240,13 @@ pub fn set_hover_sync(code: &str, scroll_row: bool) {
     };
 
     // map path(s) — id is ISO code
-    if let Ok(Some(path)) = doc.query_selector(&format!("svg.world-map path[id=\"{}\"]", code)) {
-        let _ = path.class_list().add_1("map-sync-hover");
+    // a georegion lights up all its member states
+    let mut ground = crate::data::member_codes(code);
+    ground.push(code.to_string());
+    for id in &ground {
+        if let Ok(Some(path)) = doc.query_selector(&format!("svg.world-map path[id=\"{}\"]", id)) {
+            let _ = path.class_list().add_1("map-sync-hover");
+        }
     }
     // solar panel body (if any)
     if let Ok(Some(dot)) =
@@ -283,6 +288,25 @@ pub fn set_hover_sync(code: &str, scroll_row: bool) {
     }
 }
 
+/// What a piece of ground answers for right now: the state itself, or its
+/// georegion when the table lists the region and not the state.
+fn listed_code(state: &str) -> String {
+    let has_row = |code: &str| {
+        web_sys::window()
+            .and_then(|w| w.document())
+            .and_then(|d| {
+                d.query_selector(&format!("tr[data-code=\"{}\"]", code))
+                    .ok()
+                    .flatten()
+            })
+            .is_some()
+    };
+    match crate::data::aggregate_of_state(state) {
+        Some(region) if !has_row(state) && has_row(region) => region.to_string(),
+        _ => state.to_string(),
+    }
+}
+
 /// Wire every state path to navigate on click, and map→table hover sync.
 /// Idempotent: repaint effects call this often — each path is wired once.
 pub fn setup_click_handlers() {
@@ -305,12 +329,20 @@ pub fn setup_click_handlers() {
                     .map(|s| format!("/state/{}", s))
                     .unwrap_or_else(|| format!("/state/{}", id.to_lowercase()));
                 let code = id.clone();
-                let click = Closure::wrap(Box::new(move |_: web_sys::MouseEvent| {
-                    navigate_client(&href);
-                })
-                    as Box<dyn FnMut(web_sys::MouseEvent)>);
+                let code_click = id.clone();
+                let click =
+                    Closure::wrap(Box::new(move |_: web_sys::MouseEvent| {
+                        match listed_code(&code_click) {
+                            c if c == code_click => navigate_client(&href),
+                            region => {
+                                let slug = crate::data::slug_for_code(&region).unwrap_or_default();
+                                navigate_client(&format!("/state/{}", slug));
+                            }
+                        }
+                    })
+                        as Box<dyn FnMut(web_sys::MouseEvent)>);
                 let enter = Closure::wrap(Box::new(move |_: web_sys::MouseEvent| {
-                    set_hover_sync(&code, true);
+                    set_hover_sync(&listed_code(&code), true);
                 })
                     as Box<dyn FnMut(web_sys::MouseEvent)>);
                 let leave = Closure::wrap(Box::new(move |_: web_sys::MouseEvent| {

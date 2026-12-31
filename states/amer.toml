@@ -1,14 +1,11 @@
-name = "America"
+# population, land and capital are the sum of the member states, computed by build.rs
+name = "Americas"
 code = "AMER"
-slug = "america"
+slug = "americas"
 flag = "🌎"
-region = "North America"
-population = 992823193
-land_area_km2 = 40099122
+region = "Americas"
 currency_code = "AMER"
 currency_name = "El Dorado"
-money_supply_b_usd = 29909
-money_supply_b_usd_prev = 29909
 token_price_usd = 0.000000
 token_price_usd_prev = 0.000000
 visa_free_destinations = 0

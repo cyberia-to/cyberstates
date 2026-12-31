@@ -1,0 +1,148 @@
+//! The four georegions of Earth — the one place the division is written.
+//!
+//! Every state of Earth belongs, whole, to exactly one of them:
+//! the Americas, Eurasia, Africa, and Atlantis — the ocean with all its
+//! islands, Australia and Antarctica. The Suez canal parts Eurasia from
+//! Africa and is Atlantis itself.
+//!
+//! Shared by `build.rs`, the app and the prerender (`#[path]` include), so it
+//! depends on nothing but std.
+
+#![allow(dead_code)] // each includer uses its own part
+
+/// (listing code, name). The name is what `region = "…"` says in states/*.toml.
+pub const GEOREGIONS: &[(&str, &str)] = &[
+    ("AMER", "Americas"),
+    ("EURA", "Eurasia"),
+    ("AFRI", "Africa"),
+    ("ATLA", "Atlantis"),
+];
+
+/// Everything listed that is not a place on Earth's roll.
+pub const SOLAR_SYSTEM: &str = "Solar System";
+
+/// Earth quoted as one body: its people and capital are the four regions' sum.
+pub const EARTH: &str = "ERTH";
+
+/// Listing slugs, tokens and landings that were renamed or folded into a
+/// georegion on 2026-12-31; their old addresses redirect.
+pub const OLD_STATE_SLUGS: &[(&str, &str)] = &[
+    ("oceania", "atlantis"),
+    ("ocna", "atlantis"),
+    ("america", "americas"),
+];
+pub const OLD_TOKENS: &[(&str, &str)] = &[("ocn", "atla")];
+pub const OLD_REGION_SLUGS: &[(&str, &str)] = &[
+    ("north-america", "americas"),
+    ("latin-america", "americas"),
+    ("asia", "eurasia"),
+    ("europe", "eurasia"),
+    ("middle-east", "eurasia"),
+    ("terra-nullius", "africa"),
+    ("oceania", "atlantis"),
+    ("antarctica", "atlantis"),
+];
+
+pub fn renamed<'a>(table: &[(&'static str, &'static str)], key: &'a str) -> &'a str {
+    table
+        .iter()
+        .find(|(old, _)| *old == key)
+        .map(|(_, new)| *new)
+        .unwrap_or(key)
+}
+
+/// The region a listing code sums over, if the code is a georegion.
+pub fn region_of_aggregate(code: &str) -> Option<&'static str> {
+    GEOREGIONS.iter().find(|(c, _)| *c == code).map(|(_, n)| *n)
+}
+
+/// The listing code of a region name.
+pub fn aggregate_of_region(region: &str) -> Option<&'static str> {
+    GEOREGIONS
+        .iter()
+        .find(|(_, n)| *n == region)
+        .map(|(c, _)| *c)
+}
+
+pub fn is_aggregate(code: &str) -> bool {
+    region_of_aggregate(code).is_some()
+}
+
+/// On Earth: the totals and the visa index sum over these states only, so
+/// celestial listings never dilute the scores.
+pub fn is_terrestrial(region: &str) -> bool {
+    aggregate_of_region(region).is_some()
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Stocks {
+    pub population: u64,
+    pub land_area_km2: u64,
+    pub capital_b: f64,
+    pub capital_prev_b: f64,
+}
+
+/// What a listing sums over: a georegion its member states, Earth all four.
+/// `rows` is (code, region, stocks) of every listing. None for a plain state.
+pub fn summed_stocks<'a>(
+    code: &str,
+    rows: impl Iterator<Item = (&'a str, &'a str, Stocks)>,
+) -> Option<Stocks> {
+    let own = region_of_aggregate(code);
+    if own.is_none() && code != EARTH {
+        return None;
+    }
+    let mut sum = Stocks::default();
+    for (c, region, s) in rows {
+        let member = match own {
+            Some(name) => region == name,
+            None => is_terrestrial(region),
+        };
+        if member && !is_aggregate(c) {
+            sum.population += s.population;
+            sum.land_area_km2 += s.land_area_km2;
+            sum.capital_b += s.capital_b;
+            sum.capital_prev_b += s.capital_prev_b;
+        }
+    }
+    Some(sum)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn s(population: u64) -> Stocks {
+        Stocks {
+            population,
+            land_area_km2: population,
+            capital_b: population as f64,
+            capital_prev_b: population as f64,
+        }
+    }
+
+    #[test]
+    fn a_region_sums_its_members_and_earth_sums_all() {
+        let rows = [
+            ("ATLA", "Atlantis", s(999)),
+            ("JP", "Atlantis", s(3)),
+            ("AQ", "Atlantis", s(1)),
+            ("CN", "Eurasia", s(10)),
+            ("MARS", SOLAR_SYSTEM, s(500)),
+        ];
+        let sum = |code| summed_stocks(code, rows.iter().copied());
+        assert_eq!(sum("ATLA"), Some(s(4)));
+        assert_eq!(sum("EURA"), Some(s(10)));
+        assert_eq!(sum(EARTH), Some(s(14)));
+        assert_eq!(sum("JP"), None);
+    }
+
+    #[test]
+    fn old_addresses_land_on_a_region() {
+        for (_, new) in OLD_REGION_SLUGS {
+            assert!(GEOREGIONS.iter().any(|(_, n)| n.to_lowercase() == *new));
+        }
+        assert_eq!(renamed(OLD_REGION_SLUGS, "europe"), "eurasia");
+        assert_eq!(renamed(OLD_REGION_SLUGS, "africa"), "africa");
+    }
+}

@@ -279,6 +279,40 @@ admits; territory counts ice and orchard alike.
 time. *Their limit:* a snapshot, like everything here — the table is
 baked at build time, not a live feed.
 
+**Georegions** — the capital, population and territory of a region are
+the sums of its member states, recomputed at every build; Appendix C
+draws the regions. *Their limit:* a state is quoted whole.
+
 The weights of Appendix A carry the one limit that is not a measurement
 problem: they are judgment. Shifting them reshuffles the middle of every
 freedom table, never the extremes.
+
+## Appendix C — the four georegions
+
+The planet divides into four grounds, and every state of
+[Earth](/state/earth) stands on exactly one:
+
+- [Americas](/state/americas) — the mainland from the Arctic coast to
+  the Magellan strait.
+- [Eurasia](/state/eurasia) — one landmass, one region: Europe, Asia and
+  the Middle East are parts of it.
+- [Africa](/state/africa) — the mainland west of Suez.
+- [Atlantis](/state/atlantis) — the ocean and everything it surrounds:
+  all the islands, [Australia](/state/australia) and
+  [Antarctica](/state/antarctica).
+
+The Suez canal parts Eurasia from Africa, and the canal itself is ocean:
+it belongs to Atlantis.
+
+A state is quoted whole, in one region. [Britain](/state/united-kingdom),
+[Japan](/state/japan), [Indonesia](/state/indonesia) and
+[Cuba](/state/cuba) are therefore Atlantis, while Sicily counts with
+[Italy](/state/italy), Hawaii with [the USA](/state/united-states) and
+Sinai with [Egypt](/state/egypt). Five states stand on both mainland and
+islands and are placed by judgment: [Denmark](/state/denmark),
+[Malaysia](/state/malaysia) and
+[Equatorial Guinea](/state/equatorial-guinea) with their mainland,
+[Hong Kong](/state/hong-kong) and [Macau](/state/macau) with Atlantis.
+
+Territory counts land. The water of Atlantis, some 360M km², is in the
+area of [Earth](/state/earth) and in no region's territory.

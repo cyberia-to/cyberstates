@@ -60,15 +60,10 @@ pub fn CountryPage() -> impl IntoView {
 
                     let region_color = match c.region.as_str() {
                         "Africa" => "var(--cyber-yellow)",
-                        "Asia" => "var(--cyber-magenta)",
-                        "Europe" => "var(--cyber-blue)",
                         "Eurasia" => "var(--cyber-purple)",
-                        "Latin America" => "var(--cyber-orange)",
-                        "Middle East" => "var(--cyber-pink)",
-                        "North America" => "var(--cyber-cyan)",
-                        "Oceania" => "var(--cyber-green)",
+                        "Americas" => "var(--cyber-cyan)",
+                        "Atlantis" => "var(--cyber-blue)",
                         "Solar System" => "var(--cyber-red)",
-                        "Terra Nullius" => "#8a93a5",
                         _ => "#666",
                     };
 
@@ -97,9 +92,8 @@ pub fn CountryPage() -> impl IntoView {
                     // an aggregate lists its member states, richest first,
                     // so the page shows what the sum is made of
                     let mut members: Vec<Country> = if is_aggregate(&c.code) {
-                        let regions = aggregate_regions(&c.code);
                         all_states.iter()
-                            .filter(|o| regions.contains(&o.region.as_str()) && !is_aggregate(&o.code))
+                            .filter(|o| o.region == c.region && !is_aggregate(&o.code))
                             .cloned()
                             .collect()
                     } else {
@@ -265,7 +259,7 @@ pub fn CountryPage() -> impl IntoView {
                                 </div>
                             </div>
 
-                            // An ocean's aggregate is the sum of its shores —
+                            // A georegion is the sum of its states —
                             // show the states, richest first, each a link
                             {(member_count > 0).then(|| view! {
                                 <div style="margin-top: 32px;">

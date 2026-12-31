@@ -16,6 +16,7 @@ fn region_slug(r: &str) -> String {
 }
 
 fn region_from_slug(s: &str) -> Option<String> {
+    let s = renamed(OLD_REGION_SLUGS, s);
     REGIONS
         .iter()
         .find(|r| region_slug(r) == s)
@@ -202,6 +203,15 @@ fn map_values(
             values.insert(code.clone(), paint_v);
         }
     }
+    // Only the georegions are listed: they have no outline of their own, so
+    // every state wears the color of the region it belongs to.
+    if classes.1 && !classes.2 {
+        for c in countries.iter().filter(|c| !is_aggregate(&c.code)) {
+            if let Some(&v) = aggregate_of_region(&c.region).and_then(|a| values.get(a)) {
+                values.insert(c.code.clone(), v);
+            }
+        }
+    }
     values
 }
 
@@ -222,7 +232,7 @@ struct NumFilter {
 }
 
 /// Split the raw search string into free text and typed numeric filters:
-/// `europe cap>1t freedom>60` -> ("europe", [cap>1000, freedom>60])
+/// `united cap>1t freedom>60` -> ("united", [cap>1000, freedom>60])
 fn parse_query(raw: &str) -> (String, Vec<NumFilter>) {
     let mut text = Vec::new();
     let mut filters = Vec::new();
@@ -552,7 +562,7 @@ pub fn HomePage() -> impl IntoView {
         }
     });
 
-    // Landing title: "Cyberstates in Europe by movement freedom"
+    // Landing title: "Cyberstates in Eurasia by movement freedom"
     Effect::new(move |_| {
         let (region, field) = state.get();
         let mut t = String::from("Cyberstates");
@@ -750,7 +760,7 @@ pub fn HomePage() -> impl IntoView {
                 <div class="class-filter">
                     {[
                         ("\u{1FA90}", "planets", show_planets),
-                        ("\u{1F30D}", "continents", show_continents),
+                        ("\u{1F30D}", "georegions", show_continents),
                         ("\u{1F1FA}\u{1F1F3}", "countries", show_countries),
                     ].map(|(icon, name, sig)| view! {
                         <button
@@ -928,7 +938,7 @@ pub fn HomePage() -> impl IntoView {
                                 }).collect_view()}
                             </div>
                         </div>
-                        <div class="panel-hint">"mix text and filters: europe cap>1t · / focuses · esc closes"</div>
+                        <div class="panel-hint">"mix text and filters: united cap>1t · / focuses · esc closes"</div>
                     </div>
                 </div>
                 <a href="https://x.com/cyberiacap" target="_blank" rel="noopener" class="dock-credit">

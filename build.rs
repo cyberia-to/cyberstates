@@ -4,6 +4,10 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::Path;
 
+#[path = "src/georegions.rs"]
+mod georegions;
+use georegions::{is_aggregate, is_terrestrial, summed_stocks, Stocks, EARTH, SOLAR_SYSTEM};
+
 #[derive(Deserialize)]
 struct CountryToml {
     name: String,
@@ -12,11 +16,12 @@ struct CountryToml {
     slug: String,
     flag: String,
     region: String,
-    population: u64,
-    land_area_km2: u64,
+    /// Absent only where it is a sum (a georegion, Earth) — see `derive_sums`.
+    population: Option<u64>,
+    land_area_km2: Option<u64>,
     currency_code: String,
     currency_name: String,
-    money_supply_b_usd: f64,
+    money_supply_b_usd: Option<f64>,
     #[serde(default)]
     token_price_usd: f64,
     /// Yesterday's snapshot, written by update-market-data before it
@@ -58,7 +63,60 @@ struct TokenToml {
     total_supply_b_usd_prev: f64,
 }
 
+impl CountryToml {
+    fn stocks(&self) -> Stocks {
+        Stocks {
+            population: self.population.unwrap_or(0),
+            land_area_km2: self.land_area_km2.unwrap_or(0),
+            capital_b: self.money_supply_b_usd.unwrap_or(0.0),
+            capital_prev_b: self.money_supply_b_usd_prev,
+        }
+    }
+}
+
+/// Hold every listing to the four georegions and fill in the sums: a region is
+/// its member states, Earth is the four regions. A sum written by hand drifts
+/// from its members, so it is not accepted in the file.
+fn derive_sums(parsed: &mut [(String, CountryToml)]) {
+    for (_, c) in parsed.iter() {
+        assert!(
+            is_terrestrial(&c.region) || c.region == SOLAR_SYSTEM,
+            "{}: region {:?} is not a georegion (src/georegions.rs)",
+            c.code,
+            c.region
+        );
+        let summed = is_aggregate(&c.code) || c.code == EARTH;
+        let given = c.population.is_some() && c.money_supply_b_usd.is_some();
+        let absent = c.population.is_none() && c.money_supply_b_usd.is_none();
+        let land_ok = c.land_area_km2.is_some() != is_aggregate(&c.code);
+        assert!(
+            land_ok && if summed { absent } else { given },
+            "{}: a state carries population, land and capital; a georegion and Earth carry no sums",
+            c.code
+        );
+    }
+    let sums: Vec<Option<Stocks>> = parsed
+        .iter()
+        .map(|(_, c)| {
+            let rows = parsed
+                .iter()
+                .map(|(_, o)| (o.code.as_str(), o.region.as_str(), o.stocks()));
+            summed_stocks(&c.code, rows)
+        })
+        .collect();
+    for ((_, c), sum) in parsed.iter_mut().zip(sums) {
+        if let Some(s) = sum {
+            c.population = Some(s.population);
+            // Earth keeps its own area: the whole surface, water included
+            c.land_area_km2 = c.land_area_km2.or(Some(s.land_area_km2));
+            c.money_supply_b_usd = Some(s.capital_b);
+            c.money_supply_b_usd_prev = s.capital_prev_b;
+        }
+    }
+}
+
 fn main() {
+    println!("cargo:rerun-if-changed=src/georegions.rs");
     println!("cargo:rerun-if-changed=states");
     println!("cargo:rerun-if-changed=tokens");
 
@@ -100,6 +158,8 @@ fn main() {
         let code_key = c.code.clone();
         parsed.push((code_key, c));
     }
+
+    derive_sums(&mut parsed);
 
     // Build visa JSON map: code -> [{ country, access_type, days }]
     let mut visa_json_map: HashMap<String, &Vec<VisaAccessToml>> = HashMap::new();
@@ -157,11 +217,11 @@ fn main() {
             escape(&slug),
             escape(&c.flag),
             escape(&c.region),
-            c.population,
-            c.land_area_km2,
+            c.population.unwrap_or(0),
+            c.land_area_km2.unwrap_or(0),
             escape(&c.currency_code),
             escape(&c.currency_name),
-            c.money_supply_b_usd,
+            c.money_supply_b_usd.unwrap_or(0.0),
             c.token_price_usd,
             c.money_supply_b_usd_prev,
             c.token_price_usd_prev,
