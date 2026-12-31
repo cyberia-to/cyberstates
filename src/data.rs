@@ -669,14 +669,24 @@ pub enum ListingClass {
 
 /// Path ids of the map that belong to a listing: every piece of ground in a
 /// georegion, or every piece of one state wherever it lies.
-pub fn ground_of(code: &str) -> Vec<String> {
+pub fn ground_of(code: &str) -> Vec<&'static str> {
+    // asked on every hover: the pieces of the map are listed once
+    static GROUND: OnceLock<Vec<(String, String, String)>> = OnceLock::new();
     let region = region_of_aggregate(code);
-    load_countries()
+    GROUND
+        .get_or_init(|| {
+            load_countries()
+                .iter()
+                .filter(|c| !is_aggregate(&c.code))
+                .flat_map(|c| c.ground().into_iter().map(|(id, r)| (c.code.clone(), id, r.to_string())))
+                .collect()
+        })
         .iter()
-        .filter(|c| !is_aggregate(&c.code) && (region.is_some() || c.code == code))
-        .flat_map(|c| c.ground())
-        .filter(|(_, r)| region.is_none_or(|name| r == name))
-        .map(|(id, _)| id)
+        .filter(|(state, _, lies_in)| match region {
+            Some(region) => lies_in == region,
+            None => state == code,
+        })
+        .map(|(_, id, _)| id.as_str())
         .collect()
 }
 
