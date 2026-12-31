@@ -721,6 +721,22 @@ pub fn HomePage() -> impl IntoView {
                         }).collect_view()}
                     </div>
                 </div>
+                <div class="view-tools">
+                    <div class="class-filter">
+                        {[
+                            ("\u{1FA90}", "planets", show_planets),
+                            ("\u{1F30D}", "continents", show_continents),
+                            ("\u{1F1FA}\u{1F1F3}", "countries", show_countries),
+                        ].map(|(icon, name, sig)| view! {
+                            <button
+                                class=move || if sig.get() { "class-toggle on" } else { "class-toggle" }
+                                title=name
+                                on:click=move |_| sig.update(|v| *v = !*v)
+                            >{icon}</button>
+                        })}
+                    </div>
+                    <RatingLegend field=sort_field cut=color_cut />
+                </div>
                 <SiteNav active="STATES" />
             </div>
 
@@ -747,20 +763,6 @@ pub fn HomePage() -> impl IntoView {
                         }
                     }).collect_view()}
                 </div>
-                <div class="class-filter">
-                    {[
-                        ("\u{1FA90}", "planets", show_planets),
-                        ("\u{1F30D}", "continents", show_continents),
-                        ("\u{1F1FA}\u{1F1F3}", "countries", show_countries),
-                    ].map(|(icon, name, sig)| view! {
-                        <button
-                            class=move || if sig.get() { "class-toggle on" } else { "class-toggle" }
-                            title=name
-                            on:click=move |_| sig.update(|v| *v = !*v)
-                        >{icon}</button>
-                    })}
-                </div>
-                <RatingLegend field=sort_field cut=color_cut />
             </div>
 
             </div>
