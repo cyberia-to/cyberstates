@@ -73,14 +73,18 @@ struct ShareToml {
 }
 
 impl StateToml {
-    fn parts(&self) -> Vec<(String, Stocks)> {
-        let whole = Stocks {
+    /// The static pages show no day's change, so yesterday's capital is not read.
+    fn stocks(&self) -> Stocks {
+        Stocks {
             population: self.population,
             land_area_km2: self.land_area_km2,
             capital_b: self.money_supply_b_usd,
             capital_prev_b: 0.0,
-        };
-        split_stocks(&self.region, whole, &self.shares)
+        }
+    }
+
+    fn parts(&self) -> Vec<(String, Stocks)> {
+        split_stocks(&self.region, self.stocks(), &self.shares)
     }
 }
 
@@ -422,24 +426,15 @@ fn load_states(dir: &Path) -> Vec<StateToml> {
     out
 }
 
-/// The same sums as build.rs: a georegion is its states, Earth the four regions.
+/// Fill in the sums, from the same `georegions::sums` the build uses.
 fn derive_sums(states: &mut [StateToml]) {
-    let parts: Vec<(String, String, Stocks)> = states
-        .iter()
-        .flat_map(|o| {
-            let code = o.code.clone();
-            o.parts()
-                .into_iter()
-                .map(move |(r, s)| (code.clone(), r, s))
-        })
-        .collect();
-    let sums: Vec<Option<Stocks>> = states
-        .iter()
-        .map(|s| {
-            let rows = parts.iter().map(|(c, r, p)| (c.as_str(), r.as_str(), *p));
-            summed_stocks(&s.code, rows)
-        })
-        .collect();
+    let sums = {
+        let listings: Vec<Listing> = states
+            .iter()
+            .map(|s| (s.code.as_str(), s.region.as_str(), s.stocks(), s.shares.as_slice()))
+            .collect();
+        georegions::sums(&listings)
+    };
     for (s, sum) in states.iter_mut().zip(sums) {
         if let Some(sum) = sum {
             s.population = sum.population;

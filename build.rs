@@ -7,7 +7,7 @@ use std::path::Path;
 #[path = "src/georegions.rs"]
 mod georegions;
 use georegions::{
-    is_aggregate, is_terrestrial, split_stocks, summed_stocks, Share, Stocks, EARTH, SOLAR_SYSTEM,
+    is_aggregate, is_terrestrial, Listing, Share, Stocks, EARTH, SOLAR_SYSTEM,
 };
 
 #[derive(Deserialize)]
@@ -141,20 +141,16 @@ fn derive_sums(parsed: &mut [(String, CountryToml)], shares: &HashMap<String, Ve
             c.code
         );
     }
-    let mut parts: Vec<(String, String, Stocks)> = Vec::new();
-    for (code, c) in parsed.iter() {
-        let held = shares.get(code).map(Vec::as_slice).unwrap_or_default();
-        for (region, stocks) in split_stocks(&c.region, c.stocks(), held) {
-            parts.push((code.clone(), region, stocks));
-        }
-    }
-    let sums: Vec<Option<Stocks>> = parsed
-        .iter()
-        .map(|(_, c)| {
-            let rows = parts.iter().map(|(o, r, s)| (o.as_str(), r.as_str(), *s));
-            summed_stocks(&c.code, rows)
-        })
-        .collect();
+    let sums = {
+        let listings: Vec<Listing> = parsed
+            .iter()
+            .map(|(code, c)| {
+                let held = shares.get(code).map(Vec::as_slice).unwrap_or_default();
+                (code.as_str(), c.region.as_str(), c.stocks(), held)
+            })
+            .collect();
+        georegions::sums(&listings)
+    };
     for ((_, c), sum) in parsed.iter_mut().zip(sums) {
         if let Some(s) = sum {
             c.population = Some(s.population);

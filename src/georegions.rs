@@ -125,10 +125,30 @@ pub fn split_stocks(home: &str, whole: Stocks, shares: &[Share]) -> Vec<(String,
     out
 }
 
+/// A listing as it stands in `states/`: code, home region, stocks, shares.
+pub type Listing<'a> = (&'a str, &'a str, Stocks, &'a [Share]);
+
+/// The sum of every listing that is one, in the order given; None for a plain
+/// state. The build and the prerender both take their numbers from here.
+pub fn sums(listings: &[Listing]) -> Vec<Option<Stocks>> {
+    let parts: Vec<(&str, String, Stocks)> = listings
+        .iter()
+        .flat_map(|(code, home, whole, shares)| {
+            split_stocks(home, *whole, shares)
+                .into_iter()
+                .map(move |(region, s)| (*code, region, s))
+        })
+        .collect();
+    listings
+        .iter()
+        .map(|(code, ..)| summed_stocks(code, parts.iter().map(|(c, r, s)| (*c, r.as_str(), *s))))
+        .collect()
+}
+
 /// What a listing sums over: a georegion the ground in it, Earth all four.
 /// `rows` is (code, region, stocks) of every part of every listing. None for a
 /// plain state.
-pub fn summed_stocks<'a>(
+fn summed_stocks<'a>(
     code: &str,
     rows: impl Iterator<Item = (&'a str, &'a str, Stocks)>,
 ) -> Option<Stocks> {
@@ -179,6 +199,26 @@ mod tests {
         assert_eq!(sum("EURA"), Some(s(10)));
         assert_eq!(sum(EARTH), Some(s(14)));
         assert_eq!(sum("JP"), None);
+    }
+
+    #[test]
+    fn a_share_counts_in_the_region_it_lies_in() {
+        let island = [Share {
+            region: "Atlantis".into(),
+            land: 0.5,
+            people: 0.2,
+        }];
+        let of = sums(&[
+            ("MY", "Eurasia", s(100), &island),
+            ("ATLA", "Atlantis", Stocks::default(), &[]),
+            ("EURA", "Eurasia", Stocks::default(), &[]),
+            (EARTH, "Eurasia", Stocks::default(), &[]),
+        ]);
+        let people = |i: usize| of[i].map(|s| (s.population, s.land_area_km2));
+        assert_eq!(people(0), None);
+        assert_eq!(people(1), Some((20, 50)));
+        assert_eq!(people(2), Some((80, 50)));
+        assert_eq!(people(3), Some((100, 100)));
     }
 
     #[test]
