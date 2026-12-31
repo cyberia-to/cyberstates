@@ -1,15 +1,13 @@
+# population and capital are the sum of the member states, computed by build.rs
 name = "Earth"
 code = "ERTH"
 slug = "earth"
 flag = "🌍"
 region = "Solar System"
 oceans = ""
-population = 8030440208
 land_area_km2 = 510072000
 currency_code = "ERTH"
 currency_name = "Pale Blue Dot"
-money_supply_b_usd = 133592
-money_supply_b_usd_prev = 133592
 token_price_usd = 0.000000
 token_price_usd_prev = 0.000000
 visa_free_destinations = 0

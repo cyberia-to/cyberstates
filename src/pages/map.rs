@@ -273,8 +273,11 @@ fn light_on_map(code: &str) {
     };
 
     // map path(s) — id is ISO code
-    if let Ok(Some(path)) = doc.query_selector(&format!("svg.world-map path[id=\"{}\"]", code)) {
-        let _ = path.class_list().add_1("map-sync-hover");
+    // a georegion lights up all the ground in it, a state all of its pieces
+    for id in &crate::data::ground_of(code) {
+        if let Ok(Some(path)) = doc.query_selector(&format!("svg.world-map path[id=\"{}\"]", id)) {
+            let _ = path.class_list().add_1("map-sync-hover");
+        }
     }
     // solar panel body (if any)
     if let Ok(Some(dot)) =
@@ -345,6 +348,26 @@ fn point_at_row(code: &str) {
     }
 }
 
+/// What a piece of ground answers for right now: the state itself, or its
+/// georegion when the table lists the region and not the state.
+fn listed_code(path_id: &str) -> String {
+    let (state, region) = crate::data::ground_owner(path_id);
+    let has_row = |code: &str| {
+        web_sys::window()
+            .and_then(|w| w.document())
+            .and_then(|d| {
+                d.query_selector(&format!("tr[data-code=\"{}\"]", code))
+                    .ok()
+                    .flatten()
+            })
+            .is_some()
+    };
+    match region {
+        Some(region) if !has_row(&state) && has_row(region) => region.to_string(),
+        _ => state,
+    }
+}
+
 /// Wire every state path to navigate on click, and map→table hover sync.
 /// Idempotent: repaint effects call this often — each path is wired once.
 pub fn setup_click_handlers() {
@@ -362,24 +385,25 @@ pub fn setup_click_handlers() {
             }
             let _ = el.set_attribute("data-nav", "1");
             if let Some(id) = el.get_attribute("id") {
-                // SVG path ids are ISO codes; navigate to the name slug.
-                let href = crate::data::slug_for_code(&id)
-                    .map(|s| format!("/state/{}", s))
-                    .unwrap_or_else(|| format!("/state/{}", id.to_lowercase()));
+                // a path is a piece of ground (`MY`, `MY-ATLA`): it opens what
+                // the table lists for it, the state or the georegion
                 let code = id.clone();
                 let under = id.clone();
                 let click = Closure::wrap(Box::new(move |_: web_sys::MouseEvent| {
-                    navigate_client(&href);
+                    let listed = listed_code(&id);
+                    let slug = crate::data::slug_for_code(&listed)
+                        .unwrap_or_else(|| listed.to_lowercase());
+                    navigate_client(&format!("/state/{}", slug));
                 })
                     as Box<dyn FnMut(web_sys::MouseEvent)>);
                 let enter = Closure::wrap(Box::new(move |_: web_sys::MouseEvent| {
-                    let listed = code.clone();
+                    let listed = listed_code(&code);
                     light_on_map(&listed);
                     bring_row_at_rest(listed);
                 })
                     as Box<dyn FnMut(web_sys::MouseEvent)>);
                 let moved = Closure::wrap(Box::new(move |_: web_sys::MouseEvent| {
-                    bring_row_at_rest(under.clone());
+                    bring_row_at_rest(listed_code(&under));
                 })
                     as Box<dyn FnMut(web_sys::MouseEvent)>);
                 let leave = Closure::wrap(Box::new(move |_: web_sys::MouseEvent| {

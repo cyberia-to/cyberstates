@@ -10,7 +10,8 @@ pub fn TokenPage() -> impl IntoView {
 
     let token = move || {
         let p = params.get();
-        let code = p.get("code").unwrap_or_default().to_uppercase();
+        let code = p.get("code").unwrap_or_default().to_lowercase();
+        let code = renamed(OLD_TOKENS, &code).to_uppercase();
         get_token(&code)
     };
 

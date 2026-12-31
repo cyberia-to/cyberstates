@@ -1,14 +1,11 @@
+# population, land and capital are the sum of the member states, computed by build.rs
 name = "Eurasia"
 code = "EURA"
 slug = "eurasia"
 flag = "🦣"
 region = "Eurasia"
-population = 4834047975
-land_area_km2 = 52010690
 currency_code = "EURA"
 currency_name = "Silk Road"
-money_supply_b_usd = 77366
-money_supply_b_usd_prev = 77366
 token_price_usd = 0.000000
 token_price_usd_prev = 0.000000
 visa_free_destinations = 0

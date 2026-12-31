@@ -4,6 +4,12 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::Path;
 
+#[path = "src/georegions.rs"]
+mod georegions;
+use georegions::{
+    is_aggregate, is_terrestrial, Listing, Share, Stocks, EARTH, SOLAR_SYSTEM,
+};
+
 #[derive(Deserialize)]
 struct CountryToml {
     name: String,
@@ -12,11 +18,12 @@ struct CountryToml {
     slug: String,
     flag: String,
     region: String,
-    population: u64,
-    land_area_km2: u64,
+    /// Absent only where it is a sum (a georegion, Earth) — see `derive_sums`.
+    population: Option<u64>,
+    land_area_km2: Option<u64>,
     currency_code: String,
     currency_name: String,
-    money_supply_b_usd: f64,
+    money_supply_b_usd: Option<f64>,
     #[serde(default)]
     token_price_usd: f64,
     /// Yesterday's snapshot, written by update-market-data before it
@@ -58,7 +65,106 @@ struct TokenToml {
     total_supply_b_usd_prev: f64,
 }
 
+#[derive(Deserialize)]
+struct SharesToml {
+    share: Vec<ShareToml>,
+}
+
+#[derive(Deserialize)]
+struct ShareToml {
+    code: String,
+    region: String,
+    land: f64,
+    people: f64,
+}
+
+/// state code → what it holds outside its home region
+fn load_shares(parsed: &[(String, CountryToml)]) -> HashMap<String, Vec<Share>> {
+    let text = fs::read_to_string("georegions/shares.toml").expect("georegions/shares.toml");
+    let file: SharesToml = toml::from_str(&text).expect("georegions/shares.toml");
+    let mut out: HashMap<String, Vec<Share>> = HashMap::new();
+    for s in file.share {
+        let home = parsed
+            .iter()
+            .find(|(c, _)| *c == s.code)
+            .map(|(_, c)| c.region.as_str());
+        assert!(
+            home.is_some_and(|h| h != s.region) && is_terrestrial(&s.region),
+            "shares.toml: {} in {}: not a listed state, or its home",
+            s.code,
+            s.region
+        );
+        let shares = out.entry(s.code).or_default();
+        shares.push(Share {
+            region: s.region,
+            land: s.land,
+            people: s.people,
+        });
+        let sum = |f: fn(&Share) -> f64| shares.iter().map(f).sum::<f64>();
+        assert!(
+            sum(|s| s.land) < 1.0 && sum(|s| s.people) < 1.0,
+            "shares.toml: more than the whole"
+        );
+    }
+    out
+}
+
+impl CountryToml {
+    fn stocks(&self) -> Stocks {
+        Stocks {
+            population: self.population.unwrap_or(0),
+            land_area_km2: self.land_area_km2.unwrap_or(0),
+            capital_b: self.money_supply_b_usd.unwrap_or(0.0),
+            capital_prev_b: self.money_supply_b_usd_prev,
+        }
+    }
+}
+
+/// Hold every listing to the four georegions and fill in the sums: a region is
+/// its member states, Earth is the four regions. A sum written by hand drifts
+/// from its members, so it is not accepted in the file.
+fn derive_sums(parsed: &mut [(String, CountryToml)], shares: &HashMap<String, Vec<Share>>) {
+    for (_, c) in parsed.iter() {
+        assert!(
+            is_terrestrial(&c.region) || c.region == SOLAR_SYSTEM,
+            "{}: region {:?} is not a georegion (src/georegions.rs)",
+            c.code,
+            c.region
+        );
+        let summed = is_aggregate(&c.code) || c.code == EARTH;
+        let given = c.population.is_some() && c.money_supply_b_usd.is_some();
+        let absent = c.population.is_none() && c.money_supply_b_usd.is_none();
+        let land_ok = c.land_area_km2.is_some() != is_aggregate(&c.code);
+        assert!(
+            land_ok && if summed { absent } else { given },
+            "{}: a state carries population, land and capital; a georegion and Earth carry no sums",
+            c.code
+        );
+    }
+    let sums = {
+        let listings: Vec<Listing> = parsed
+            .iter()
+            .map(|(code, c)| {
+                let held = shares.get(code).map(Vec::as_slice).unwrap_or_default();
+                (code.as_str(), c.region.as_str(), c.stocks(), held)
+            })
+            .collect();
+        georegions::sums(&listings)
+    };
+    for ((_, c), sum) in parsed.iter_mut().zip(sums) {
+        if let Some(s) = sum {
+            c.population = Some(s.population);
+            // Earth keeps its own area: the whole surface, water included
+            c.land_area_km2 = c.land_area_km2.or(Some(s.land_area_km2));
+            c.money_supply_b_usd = Some(s.capital_b);
+            c.money_supply_b_usd_prev = s.capital_prev_b;
+        }
+    }
+}
+
 fn main() {
+    println!("cargo:rerun-if-changed=src/georegions.rs");
+    println!("cargo:rerun-if-changed=georegions/shares.toml");
     println!("cargo:rerun-if-changed=states");
     println!("cargo:rerun-if-changed=tokens");
 
@@ -101,6 +207,9 @@ fn main() {
         parsed.push((code_key, c));
     }
 
+    let shares = load_shares(&parsed);
+    derive_sums(&mut parsed, &shares);
+
     // Build visa JSON map: code -> [{ country, access_type, days }]
     let mut visa_json_map: HashMap<String, &Vec<VisaAccessToml>> = HashMap::new();
     let mut seen_slugs: HashMap<String, String> = HashMap::new();
@@ -133,6 +242,18 @@ fn main() {
             );
         }
 
+        let held: String = shares
+            .get(code_key)
+            .map(Vec::as_slice)
+            .unwrap_or_default()
+            .iter()
+            .map(|s| {
+                format!(
+                    "crate::georegions::Share {{ region: \"{}\".to_string(), land: {:.6}_f64, people: {:.6}_f64 }}, ",
+                    s.region, s.land, s.people
+                )
+            })
+            .collect();
         code.push_str(&format!(
             "        crate::data::Country {{\n\
              \x20           name: \"{}\".to_string(),\n\
@@ -140,6 +261,7 @@ fn main() {
              \x20           slug: \"{}\".to_string(),\n\
              \x20           flag: \"{}\".to_string(),\n\
              \x20           region: \"{}\".to_string(),\n\
+             \x20           shares: vec![{}],\n\
              \x20           population: {},\n\
              \x20           land_area_km2: {},\n\
              \x20           currency_code: \"{}\".to_string(),\n\
@@ -157,11 +279,12 @@ fn main() {
             escape(&slug),
             escape(&c.flag),
             escape(&c.region),
-            c.population,
-            c.land_area_km2,
+            held,
+            c.population.unwrap_or(0),
+            c.land_area_km2.unwrap_or(0),
             escape(&c.currency_code),
             escape(&c.currency_name),
-            c.money_supply_b_usd,
+            c.money_supply_b_usd.unwrap_or(0.0),
             c.token_price_usd,
             c.money_supply_b_usd_prev,
             c.token_price_usd_prev,

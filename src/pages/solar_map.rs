@@ -179,6 +179,7 @@ fn world_values(field: SortField) -> HashMap<String, f64> {
         const FLOOR: f64 = 0.12;
         values.insert(code.clone(), FLOOR + (1.0 - FLOOR) * t.clamp(0.0, 1.0));
     }
+    paint_ground(&mut values, &load_countries(), "All", (false, false, true));
     values
 }
 

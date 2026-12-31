@@ -1,0 +1,13 @@
+# population, land and capital are the sum of the member states, computed by build.rs
+name = "Atlantis"
+code = "ATLA"
+slug = "atlantis"
+flag = "🌊"
+region = "Atlantis"
+currency_code = "ATLA"
+currency_name = "Archipelago"
+token_price_usd = 0.000000
+token_price_usd_prev = 0.000000
+visa_free_destinations = 0
+visa_free_inbound = 0
+oceans = ""

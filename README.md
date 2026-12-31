@@ -87,6 +87,11 @@ sudo nginx -t && sudo systemctl reload nginx
 
 - `src/pages/` — home (landings: `/in/:region/by/:field`), tokens, token, country, map
 - `states/*.toml` — one file per state: name, code, **slug**, population, land, currency, visa matrix
+- `src/georegions.rs` — the four georegions of Earth (Americas, Eurasia, Africa, Atlantis): the one
+  definition the build, the app, the prerender and the updater share. Every state's `region` is one of
+  them; the regions' and Earth's stocks are sums computed at build, never written in `states/`
+- `georegions/shares.toml` — the part of a state's land and people outside its home region (Sicily, Hawaii,
+  Sinai), measured by `scripts/georegion_shares.py` and committed; the build divides every state by it
 - `build.rs` — generates `load_countries()` from the toml set (reads `slug`, does not invent it)
 - `scripts/seo.nu` — robots + sitemaps from content slugs
 - `scripts/write_slugs.nu` — fill missing `slug` from name only (never overwrites)

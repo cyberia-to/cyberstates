@@ -1,6 +1,7 @@
 mod app;
 mod components;
 mod data;
+mod georegions;
 mod numeraires;
 mod pages;
 

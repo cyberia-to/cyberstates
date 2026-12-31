@@ -7,8 +7,8 @@
 # lastmod comes from state file mtimes (content freshness).
 
 const BASE = "https://cyberstates.net"
-const AGGREGATES = ["OCNA", "AFRI", "EURA", "AMER"]
-const SKIP_REGIONS = ["Oceans", "Terra Nullius", "Solar System"]
+const AGGREGATES = ["AMER", "EURA", "AFRI", "ATLA"]  # src/georegions.rs
+const SKIP_REGIONS = ["Solar System"]
 const CHUNK = 45000
 
 const FIELDS = [
