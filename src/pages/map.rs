@@ -203,35 +203,68 @@ pub fn measure_chrome_height() {
     }
 }
 
-/// Clear map↔table hover classes (paths, solar dots, ranking rows).
-pub fn clear_hover_sync() {
+/// How long the pointer must rest on a state before the table goes to it.
+/// Every way from the map to the table crosses other states: a pointer on the
+/// move lights them and leaves the table where it is.
+const REST_MS: u64 = 180;
+
+thread_local! {
+    static RESTING: std::cell::RefCell<Option<leptos::prelude::TimeoutHandle>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+fn cancel_rest() {
+    if let Some(handle) = RESTING.with_borrow_mut(|r| r.take()) {
+        handle.clear();
+    }
+}
+
+/// The pointer moved over a state: bring its row once the pointer rests.
+fn bring_row_at_rest(code: String) {
+    cancel_rest();
+    let handle = leptos::prelude::set_timeout_with_handle(
+        move || point_at_row(&code),
+        std::time::Duration::from_millis(REST_MS),
+    );
+    RESTING.with_borrow_mut(|r| *r = handle.ok());
+}
+
+fn unmark(selector: &str, class: &str) {
     let Some(doc) = web_sys::window().and_then(|w| w.document()) else {
         return;
     };
-    for sel in [
-        "svg.world-map path.map-sync-hover",
-        ".solar-panel circle.map-sync-hover",
-        "tr.row-sync-hover",
-    ] {
-        if let Ok(nodes) = doc.query_selector_all(sel) {
-            for i in 0..nodes.length() {
-                if let Some(node) = nodes.item(i) {
-                    let el: web_sys::Element = node.unchecked_into();
-                    let _ = el.class_list().remove_1(if sel.contains("tr.") {
-                        "row-sync-hover"
-                    } else {
-                        "map-sync-hover"
-                    });
-                }
+    if let Ok(nodes) = doc.query_selector_all(selector) {
+        for i in 0..nodes.length() {
+            if let Some(node) = nodes.item(i) {
+                let el: web_sys::Element = node.unchecked_into();
+                let _ = el.class_list().remove_1(class);
             }
         }
     }
 }
 
-/// Highlight a state on the map and its ranking row.
-/// `scroll_row`: when true (map → table), scroll the row into view.
-pub fn set_hover_sync(code: &str, scroll_row: bool) {
+fn clear_map_light() {
+    unmark("svg.world-map path.map-sync-hover", "map-sync-hover");
+    unmark(".solar-panel circle.map-sync-hover", "map-sync-hover");
+}
+
+/// Clear map↔table hover classes (paths, solar dots, ranking rows).
+pub fn clear_hover_sync() {
+    cancel_rest();
+    clear_map_light();
+    unmark("tr.row-sync-hover", "row-sync-hover");
+}
+
+/// A row is under the pointer: light the row and its state on the map.
+pub fn set_hover_sync(code: &str) {
     clear_hover_sync();
+    light_on_map(code);
+    mark_row(code);
+}
+
+/// Light a state on the map, alone.
+fn light_on_map(code: &str) {
+    clear_map_light();
     if code.is_empty() {
         return;
     }
@@ -249,10 +282,38 @@ pub fn set_hover_sync(code: &str, scroll_row: bool) {
     {
         let _ = dot.class_list().add_1("map-sync-hover");
     }
-    // ranking row
-    if let Ok(Some(tr)) = doc.query_selector(&format!("tr[data-code=\"{}\"]", code)) {
-        let _ = tr.class_list().add_1("row-sync-hover");
-        if scroll_row {
+}
+
+fn mark_row(code: &str) -> Option<web_sys::Element> {
+    let doc = web_sys::window()?.document()?;
+    let row = doc
+        .query_selector(&format!("tr[data-code=\"{}\"]", code))
+        .ok()??;
+    let _ = row.class_list().add_1("row-sync-hover");
+    Some(row)
+}
+
+/// Is the row readable where it is, between the table head and the dock?
+fn row_in_sight(row: &web_sys::Element) -> bool {
+    let edge = |sel: &str| {
+        web_sys::window()
+            .and_then(|w| w.document())
+            .and_then(|d| d.query_selector(sel).ok().flatten())
+            .map(|e| e.get_bounding_client_rect())
+    };
+    let top = edge(".cyber-table thead").map_or(0.0, |r| r.bottom());
+    let bottom = edge(".search-dock").map_or(f64::MAX, |r| r.top());
+    let r = row.get_bounding_client_rect();
+    r.top() >= top && r.bottom() <= bottom
+}
+
+/// The pointer rests on a state of the map: mark its row, and scroll to it
+/// only when it is out of sight. The mark outlives the map hover, so the row
+/// is still there when the pointer reaches the table.
+fn point_at_row(code: &str) {
+    unmark("tr.row-sync-hover", "row-sync-hover");
+    if let Some(tr) = mark_row(code) {
+        if !row_in_sight(&tr) {
             // scrollIntoView options via JS object — web_sys feature flags
             // for ScrollIntoViewOptions vary; Reflect keeps this portable.
             // center the row in the viewport so the highlight is obvious
@@ -305,16 +366,24 @@ pub fn setup_click_handlers() {
                     .map(|s| format!("/state/{}", s))
                     .unwrap_or_else(|| format!("/state/{}", id.to_lowercase()));
                 let code = id.clone();
+                let under = id.clone();
                 let click = Closure::wrap(Box::new(move |_: web_sys::MouseEvent| {
                     navigate_client(&href);
                 })
                     as Box<dyn FnMut(web_sys::MouseEvent)>);
                 let enter = Closure::wrap(Box::new(move |_: web_sys::MouseEvent| {
-                    set_hover_sync(&code, true);
+                    let listed = code.clone();
+                    light_on_map(&listed);
+                    bring_row_at_rest(listed);
+                })
+                    as Box<dyn FnMut(web_sys::MouseEvent)>);
+                let moved = Closure::wrap(Box::new(move |_: web_sys::MouseEvent| {
+                    bring_row_at_rest(under.clone());
                 })
                     as Box<dyn FnMut(web_sys::MouseEvent)>);
                 let leave = Closure::wrap(Box::new(move |_: web_sys::MouseEvent| {
-                    clear_hover_sync();
+                    cancel_rest();
+                    clear_map_light();
                 })
                     as Box<dyn FnMut(web_sys::MouseEvent)>);
 
@@ -323,9 +392,12 @@ pub fn setup_click_handlers() {
                 let _ = el
                     .add_event_listener_with_callback("mouseenter", enter.as_ref().unchecked_ref());
                 let _ = el
+                    .add_event_listener_with_callback("mousemove", moved.as_ref().unchecked_ref());
+                let _ = el
                     .add_event_listener_with_callback("mouseleave", leave.as_ref().unchecked_ref());
                 click.forget();
                 enter.forget();
+                moved.forget();
                 leave.forget();
             }
         }
